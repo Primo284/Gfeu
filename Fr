@@ -1,7 +1,7 @@
 --==============================================================
---   TTD HUB  ::  v2.0.1  "OVERDRIVE" (UI Fix)
+--   TTD HUB  ::  v2.0.2  "OVERDRIVE" (10x10 Shrink & Drag Fix)
 --==============================================================
-local VERSION = "2.0.1"
+local VERSION = "2.0.2"
 if getgenv and getgenv().__TTDHUB then
 	pcall(getgenv().__TTDHUB.destroy)
 end
@@ -232,7 +232,7 @@ function Remotes.bind(key, name)
 end
 
 --==============================================================
---  CURRENCY HELPERS (안전 모드: 메타테이블 훅 비활성화 기본값)
+--  CURRENCY HELPERS
 --==============================================================
 local CUR_PAT = { "coin", "cash", "money", "gem", "diamond", "ruby", "ticket", "token", "shard", "crystal" }
 
@@ -361,6 +361,7 @@ ROOT.Enabled = true
 ROOT.Parent = GUI_PARENT
 
 local WIN_W, WIN_H = 660, 452
+local MINI_SIZE = 10
 
 local win = mk("Frame", {
 	Size = UDim2.fromOffset(WIN_W, WIN_H),
@@ -370,13 +371,25 @@ local win = mk("Frame", {
 	ClipsDescendants = true,
 	Visible = true,
 }, ROOT)
-corner(win, 12)
+local winCorner = corner(win, 12)
 local winStroke = stroke(win, Core.T.line, 1)
 
 local function setWindowVisible(vis)
 	S.Visible = vis and true or false
 	win.Visible = S.Visible
 end
+
+-- 축소(10x10) 상태에서 드래그/복구용 핸들
+local miniHit = mk("TextButton", {
+	Size = UDim2.fromScale(1, 1),
+	Position = UDim2.fromOffset(0, 0),
+	BackgroundColor3 = Core.T.accent,
+	BorderSizePixel = 0,
+	Text = "",
+	AutoButtonColor = false,
+	Visible = false,
+	ZIndex = 30,
+}, win)
 
 local TOP = mk("Frame", {
 	Size = UDim2.new(1, 0, 0, 38),
@@ -702,7 +715,7 @@ local function slider(par, text, key, minv, maxv, step, fmt, cb)
 		end
 	end
 
-	local drag = false
+	local dragSlider = false
 	local hit = mk("TextButton", {
 		Size = UDim2.new(1, 0, 0, 14),
 		Position = UDim2.fromOffset(0, 16),
@@ -710,17 +723,17 @@ local function slider(par, text, key, minv, maxv, step, fmt, cb)
 		Text = "",
 	}, row)
 	Core.track(hit.MouseButton1Down:Connect(function()
-		drag = true
+		dragSlider = true
 		setFromX(UIS:GetMouseLocation().X)
 	end))
 	Core.track(UIS.InputChanged:Connect(function(i)
-		if drag and i.UserInputType == Enum.UserInputType.MouseMovement then
+		if dragSlider and i.UserInputType == Enum.UserInputType.MouseMovement then
 			setFromX(UIS:GetMouseLocation().X)
 		end
 	end))
 	Core.track(UIS.InputEnded:Connect(function(i)
 		if i.UserInputType == Enum.UserInputType.MouseButton1 then
-			drag = false
+			dragSlider = false
 		end
 	end))
 	return row
@@ -1210,7 +1223,7 @@ end)
 section(pMisc, "ui")
 keybind(pMisc, "Toggle UI", "toggle_ui", "RightShift")
 dropdown(pMisc, "Accent", "Accent", { "Cyan", "Violet", "Lime", "Amber" })
-note(pMisc, "RightShift 키로 창 표시/숨김을 전환합니다.")
+note(pMisc, "축소 시 10x10 박스 (클릭=복구, 드래그=이동)")
 
 section(pMisc, "credits")
 note(pMisc, "TTD HUB v" .. VERSION .. " :: built for testing")
@@ -1370,59 +1383,85 @@ button(pCfg, "Full Unload", Core.T.bad, nil, function()
 end)
 
 --==============================================================
---  WINDOW CHROME
+--  WINDOW CHROME (10x10 축소 & 창 이동)
 --==============================================================
 local minimized = false
 local function setMin(v)
 	minimized = v
-	for _, p in pairs(UI.pages) do
-		p.Visible = (not v) and (p == UI.pages[UI.active])
-	end
+	TOP.Visible = not v
 	SIDE.Visible = not v
+	CONTENT.Visible = not v
 	STATUS.Visible = not v
 	grip.Visible = not v
 	winStroke.Visible = not v
+	miniHit.Visible = v
+
 	if v then
-		win.Size = UDim2.fromOffset(WIN_W, 38)
-		minBtn.Text = "+"
+		winCorner.CornerRadius = UDim.new(0, 2)
+		win.Size = UDim2.fromOffset(MINI_SIZE, MINI_SIZE)
 	else
+		winCorner.CornerRadius = UDim.new(0, 12)
 		win.Size = UDim2.fromOffset(WIN_W, WIN_H)
-		minBtn.Text = "-"
+		for _, p in pairs(UI.pages) do
+			p.Visible = (p == UI.pages[UI.active])
+		end
 	end
 end
 
 Core.track(minBtn.MouseButton1Click:Connect(function()
 	setMin(not minimized)
 end))
+
+local drag, dStart, sStart, movedDist = false, nil, nil, 0
+local resizing, rStart = false, nil
+
+local function beginDrag(input)
+	drag = true
+	movedDist = 0
+	dStart = input.Position
+	sStart = win.Position
+end
+
 Core.track(TOP.InputBegan:Connect(function(i)
-	if minimized and i.UserInputType == Enum.UserInputType.MouseButton1 then
+	if i.UserInputType == Enum.UserInputType.MouseButton1 and not minimized then
+		beginDrag(i)
+	end
+end))
+
+Core.track(miniHit.InputBegan:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.MouseButton1 and minimized then
+		beginDrag(i)
+	end
+end))
+
+Core.track(miniHit.InputEnded:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.MouseButton1 and minimized and movedDist < 4 then
 		setMin(false)
 	end
 end))
 
-local drag, dStart, sStart, resizing, rStart = false, nil, nil, false, nil
-Core.track(TOP.InputBegan:Connect(function(i)
-	if i.UserInputType == Enum.UserInputType.MouseButton1 and not minimized then
-		drag = true
-		dStart = i.Position
-		sStart = win.Position
-	end
-end))
 Core.track(grip.InputBegan:Connect(function(i)
 	if i.UserInputType == Enum.UserInputType.MouseButton1 and not minimized then
 		resizing = true
 		rStart = i.Position
 	end
 end))
+
 Core.track(UIS.InputChanged:Connect(function(i)
 	if i.UserInputType ~= Enum.UserInputType.MouseMovement then
 		return
 	end
 	if drag and dStart then
 		local delta = i.Position - dStart
-		win.Position = UDim2.new(sStart.X.Scale, sStart.X.Offset + delta.X, sStart.Y.Scale, sStart.Y.Offset + delta.Y)
+		movedDist = math.max(movedDist, delta.Magnitude)
+		win.Position = UDim2.new(
+			sStart.X.Scale,
+			sStart.X.Offset + delta.X,
+			sStart.Y.Scale,
+			sStart.Y.Offset + delta.Y
+		)
 	end
-	if resizing and rStart then
+	if resizing and rStart and not minimized then
 		local delta = i.Position - rStart
 		WIN_W = math.clamp(win.AbsoluteSize.X + delta.X, 520, 1100)
 		WIN_H = math.clamp(win.AbsoluteSize.Y + delta.Y, 300, 800)
@@ -1430,12 +1469,14 @@ Core.track(UIS.InputChanged:Connect(function(i)
 		rStart = i.Position
 	end
 end))
+
 Core.track(UIS.InputEnded:Connect(function(i)
 	if i.UserInputType == Enum.UserInputType.MouseButton1 then
 		drag = false
 		resizing = false
 	end
 end))
+
 Core.track(closeBtn.MouseButton1Click:Connect(function()
 	if getgenv and getgenv().__TTDHUB then
 		getgenv().__TTDHUB.destroy()
@@ -1443,7 +1484,7 @@ Core.track(closeBtn.MouseButton1Click:Connect(function()
 end))
 
 --==============================================================
---  CURRENCY SYNC (안전 루프)
+--  CURRENCY SYNC
 --==============================================================
 task.spawn(function()
 	while ROOT and ROOT.Parent do

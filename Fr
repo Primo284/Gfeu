@@ -1,0 +1,1758 @@
+--==============================================================
+--   TTD HUB  ::  v2.0.1  "OVERDRIVE" (UI Fix)
+--==============================================================
+local VERSION = "2.0.1"
+if getgenv and getgenv().__TTDHUB then
+	pcall(getgenv().__TTDHUB.destroy)
+end
+
+local Players  = game:GetService("Players")
+local RS       = game:GetService("ReplicatedStorage")
+local WS       = game:GetService("Workspace")
+local UIS      = game:GetService("UserInputService")
+local TS       = game:GetService("TweenService")
+local Run      = game:GetService("RunService")
+local Stats    = game:GetService("Stats")
+local Tele     = game:GetService("TeleportService")
+local Http     = game:GetService("HttpService")
+local Lighting = game:GetService("Lighting")
+local LP       = Players.LocalPlayer or Players.PlayerAdded:Wait()
+
+local SCRIPT_URL = "https://raw.githubusercontent.com/you/ttd/main/hub.lua"
+
+local function getGuiParent()
+	if gethui then
+		local ok, h = pcall(gethui)
+		if ok and typeof(h) == "Instance" then
+			return h
+		end
+	end
+	local ok, cg = pcall(function()
+		return game:GetService("CoreGui")
+	end)
+	if ok and cg then
+		local probe = Instance.new("Folder")
+		probe.Name = "TTDProbe"
+		local canUse = pcall(function()
+			probe.Parent = cg
+		end)
+		if canUse then
+			pcall(function() probe:Destroy() end)
+			return cg
+		end
+	end
+	return LP:WaitForChild("PlayerGui")
+end
+
+local GUI_PARENT = getGuiParent()
+
+-- 부팅 비콘
+local beaconGui = Instance.new("ScreenGui")
+beaconGui.Name = "TTDHubBeacon"
+beaconGui.ResetOnSpawn = false
+beaconGui.DisplayOrder = 1000
+pcall(function() beaconGui.Parent = GUI_PARENT end)
+
+local BEACON = Instance.new("TextLabel")
+BEACON.Size = UDim2.fromOffset(220, 26)
+BEACON.Position = UDim2.new(0, 24, 0, 24)
+BEACON.BackgroundColor3 = Color3.fromRGB(10, 10, 14)
+BEACON.Font = Enum.Font.Code
+BEACON.TextSize = 12
+BEACON.TextColor3 = Color3.fromRGB(43, 232, 255)
+BEACON.Text = " TTD HUB :: booting..."
+BEACON.Parent = beaconGui
+
+--==============================================================
+--  CORE
+--==============================================================
+local Core = {}
+Core.log = {}
+Core.maxLog = 200
+Core.sink = nil
+Core.connections = {}
+
+function Core.track(conn)
+	if conn then
+		table.insert(Core.connections, conn)
+	end
+	return conn
+end
+
+function Core.write(level, msg)
+	local line = string.format("[%s] %s", level, tostring(msg))
+	table.insert(Core.log, line)
+	if #Core.log > Core.maxLog then
+		table.remove(Core.log, 1)
+	end
+	if Core.sink then
+		pcall(Core.sink, line)
+	end
+	warn("[TTD/" .. level .. "] " .. tostring(msg))
+end
+
+function Core.info(m) Core.write("INFO", m) end
+function Core.ok(m)   Core.write(" OK ", m) end
+function Core.warn(m) Core.write("WARN", m) end
+function Core.err(m)  Core.write("ERR ", m) end
+
+local function attempt(name, fn, ...)
+	local ok, err = pcall(fn, ...)
+	if not ok then
+		Core.err(name .. " :: " .. tostring(err))
+	end
+	return ok, err
+end
+
+Core.T = {
+	bg      = Color3.fromRGB(8, 9, 13),
+	panel   = Color3.fromRGB(14, 16, 23),
+	panel2  = Color3.fromRGB(20, 23, 32),
+	line    = Color3.fromRGB(38, 44, 60),
+	text    = Color3.fromRGB(224, 230, 240),
+	dim     = Color3.fromRGB(120, 130, 150),
+	accent  = Color3.fromRGB(43, 232, 255),
+	accent2 = Color3.fromRGB(170, 110, 255),
+	ok      = Color3.fromRGB(90, 230, 150),
+	bad     = Color3.fromRGB(255, 95, 105),
+	warn    = Color3.fromRGB(255, 190, 80),
+}
+
+local S = {
+	-- farm
+	AutoPlace = false, AutoUpgrade = false, AutoSell = false, AutoStart = false,
+	SkipWave = false, PlaceRate = 0.12, UpgradeAt = 3, Units = "Camera Man",
+	-- currency
+	InfCoins = false, InfGems = false, Freeze = false, FreeSummon = false, Amount = 9e9,
+	-- combat
+	NoDelay = false, GodUnits = false, ESP = false, EspColor = "Red",
+	-- luck
+	AutoRoll = false, RollRate = 0.55, Luck = 0,
+	-- misc
+	AutoRejoin = false, AntiAfk = false, FpsBoost = false, AutoReconnect = true,
+	Accent = "Cyan",
+	Visible = true,
+}
+
+local Counters = { placed = 0, waves = 0, rolls = 0, sold = 0 }
+
+--==============================================================
+--  REMOTES
+--==============================================================
+local Remotes = { index = {}, override = {}, cd = {}, minCd = 0.03 }
+
+local PAT = {
+	place   = { "place", "deploy", "spawnunit", "build" },
+	upgrade = { "upgrade", "levelup", "enhance" },
+	sell    = { "sell", "removeunit", "dismantle" },
+	skip    = { "skip", "skipwave", "nextwave" },
+	start   = { "startgame", "startround", "startmatch", "ready", "play" },
+	roll    = { "roll", "spin", "summon", "open", "crack", "unbox", "draw", "gacha" },
+	luck    = { "luck", "boost", "fortunebuff" },
+	coin    = { "coin", "cash", "money" },
+	gem     = { "gem", "diamond", "ruby" },
+	sellall = { "sellall", "sellallunits" },
+	claim   = { "claim", "reward", "daily" },
+}
+
+function Remotes.classify(name)
+	local n = tostring(name):lower()
+	for key, list in pairs(PAT) do
+		for _, p in ipairs(list) do
+			if n:find(p, 1, true) then
+				return key
+			end
+		end
+	end
+	return nil
+end
+
+function Remotes.scan()
+	Remotes.index = {}
+	local n = 0
+	for _, d in ipairs(RS:GetDescendants()) do
+		if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
+			n += 1
+			local key = Remotes.classify(d.Name)
+			if key then
+				Remotes.index[key] = Remotes.index[key] or {}
+				table.insert(Remotes.index[key], d)
+			end
+		end
+	end
+	local c = 0
+	for _ in pairs(Remotes.index) do
+		c += 1
+	end
+	Core.info(string.format("scan: %d remotes, %d classified", n, c))
+	return n
+end
+
+function Remotes.get(key)
+	if Remotes.override[key] then
+		return Remotes.override[key]
+	end
+	local list = Remotes.index[key]
+	if list and list[1] then
+		return list[1]
+	end
+	return nil
+end
+
+function Remotes.fire(key, ...)
+	local r = Remotes.get(key)
+	if not r then
+		return false
+	end
+	local now = os.clock()
+	if Remotes.cd[key] and (now - Remotes.cd[key]) < Remotes.minCd then
+		return false
+	end
+	Remotes.cd[key] = now
+	local args = table.pack(...)
+	local ok = pcall(function()
+		if r:IsA("RemoteFunction") then
+			return r:InvokeServer(table.unpack(args, 1, args.n))
+		end
+		return r:FireServer(table.unpack(args, 1, args.n))
+	end)
+	return ok
+end
+
+function Remotes.bind(key, name)
+	for _, d in ipairs(RS:GetDescendants()) do
+		if (d:IsA("RemoteEvent") or d:IsA("RemoteFunction")) and d.Name == name then
+			Remotes.override[key] = d
+			Core.ok("bound " .. key .. " -> " .. d:GetFullName())
+			return true
+		end
+	end
+	Core.warn("bind failed: " .. tostring(name))
+	return false
+end
+
+--==============================================================
+--  CURRENCY HELPERS (안전 모드: 메타테이블 훅 비활성화 기본값)
+--==============================================================
+local CUR_PAT = { "coin", "cash", "money", "gem", "diamond", "ruby", "ticket", "token", "shard", "crystal" }
+
+local function isCur(n)
+	n = tostring(n):lower()
+	for _, p in ipairs(CUR_PAT) do
+		if n:find(p, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local function isGem(n)
+	n = tostring(n):lower()
+	return n:find("gem", 1, true)
+		or n:find("diamond", 1, true)
+		or n:find("ruby", 1, true)
+		or n:find("crystal", 1, true)
+end
+
+local function isVal(v)
+	local ok, r = pcall(function()
+		return v:IsA("IntValue") or v:IsA("NumberValue")
+	end)
+	return ok and r
+end
+
+local function lsValues()
+	local out = {}
+	local ls = LP:FindFirstChild("leaderstats")
+	if not ls then
+		return out
+	end
+	for _, v in ipairs(ls:GetDescendants()) do
+		if isVal(v) and isCur(v.Name) then
+			table.insert(out, v)
+		end
+	end
+	return out
+end
+
+local function refill()
+	local n = 0
+	for _, v in ipairs(lsValues()) do
+		if pcall(function() v.Value = S.Amount end) then
+			n += 1
+		end
+	end
+	for _, a in ipairs({ "Coins", "Cash", "Money", "Gems", "Diamonds" }) do
+		if LP:GetAttribute(a) ~= nil and pcall(function() LP:SetAttribute(a, S.Amount) end) then
+			n += 1
+		end
+	end
+	Core.ok("refilled " .. n .. " value(s)")
+	return n
+end
+
+local function plots()
+	local t = {}
+	for _, d in ipairs(WS:GetDescendants()) do
+		if d:IsA("BasePart") then
+			local n = d.Name:lower()
+			if n:find("plot") or n:find("slot") or n:find("place") or n:find("pad") then
+				table.insert(t, d)
+			end
+		end
+	end
+	return t
+end
+
+local function unitList()
+	local out = {}
+	for u in tostring(S.Units):gmatch("[^,]+") do
+		u = u:gsub("^%s+", ""):gsub("%s+$", "")
+		if #u > 0 then
+			table.insert(out, u)
+		end
+	end
+	if #out == 0 then
+		out = { "Camera Man" }
+	end
+	return out
+end
+
+--==============================================================
+--  GUI FRAMEWORK
+--==============================================================
+local UI = {}
+UI.rows = {}
+UI.pages = {}
+UI.active = nil
+UI.binds = {}
+
+local function mk(class, props, par)
+	local o = Instance.new(class)
+	for k, v in pairs(props) do
+		o[k] = v
+	end
+	o.Parent = par
+	return o
+end
+
+local function corner(o, r)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r)
+	c.Parent = o
+	return c
+end
+
+local function stroke(o, col, th)
+	local s = Instance.new("UIStroke")
+	s.Color = col or Core.T.line
+	s.Thickness = th or 1
+	s.Parent = o
+	return s
+end
+
+local ROOT = Instance.new("ScreenGui")
+ROOT.Name = "TTDHub"
+ROOT.ResetOnSpawn = false
+ROOT.IgnoreGuiInset = true
+ROOT.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ROOT.DisplayOrder = 999
+ROOT.Enabled = true
+ROOT.Parent = GUI_PARENT
+
+local WIN_W, WIN_H = 660, 452
+
+local win = mk("Frame", {
+	Size = UDim2.fromOffset(WIN_W, WIN_H),
+	Position = UDim2.new(0.5, -WIN_W / 2, 0.5, -WIN_H / 2),
+	BackgroundColor3 = Core.T.bg,
+	BorderSizePixel = 0,
+	ClipsDescendants = true,
+	Visible = true,
+}, ROOT)
+corner(win, 12)
+local winStroke = stroke(win, Core.T.line, 1)
+
+local function setWindowVisible(vis)
+	S.Visible = vis and true or false
+	win.Visible = S.Visible
+end
+
+local TOP = mk("Frame", {
+	Size = UDim2.new(1, 0, 0, 38),
+	BackgroundColor3 = Core.T.panel,
+	BorderSizePixel = 0,
+}, win)
+
+mk("Frame", {
+	Size = UDim2.new(1, 0, 0, 1),
+	Position = UDim2.new(0, 0, 1, -1),
+	BackgroundColor3 = Core.T.accent,
+	BorderSizePixel = 0,
+}, TOP)
+
+mk("TextLabel", {
+	Size = UDim2.new(0, 190, 1, 0),
+	Position = UDim2.fromOffset(14, 0),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.Code,
+	TextSize = 15,
+	TextColor3 = Core.T.accent,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "TTD::HUB",
+}, TOP)
+
+mk("TextLabel", {
+	Size = UDim2.fromOffset(90, 38),
+	Position = UDim2.new(0, 96, 0, 0),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.Code,
+	TextSize = 10,
+	TextColor3 = Core.T.dim,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "v" .. VERSION,
+}, TOP)
+
+local minBtn = mk("TextButton", {
+	Size = UDim2.fromOffset(28, 24),
+	Position = UDim2.new(1, -68, 0.5, -12),
+	BackgroundColor3 = Core.T.panel2,
+	BorderSizePixel = 0,
+	Font = Enum.Font.Code,
+	TextSize = 15,
+	TextColor3 = Core.T.text,
+	Text = "-",
+}, TOP)
+corner(minBtn, 6)
+
+local closeBtn = mk("TextButton", {
+	Size = UDim2.fromOffset(28, 24),
+	Position = UDim2.new(1, -36, 0.5, -12),
+	BackgroundColor3 = Core.T.bad,
+	BorderSizePixel = 0,
+	Font = Enum.Font.Code,
+	TextSize = 13,
+	TextColor3 = Color3.fromRGB(20, 20, 24),
+	Text = "X",
+}, TOP)
+corner(closeBtn, 6)
+
+local SIDE = mk("Frame", {
+	Size = UDim2.fromOffset(148, WIN_H - 38 - 24),
+	Position = UDim2.fromOffset(0, 38),
+	BackgroundColor3 = Core.T.panel,
+	BorderSizePixel = 0,
+}, win)
+
+mk("Frame", {
+	Size = UDim2.new(0, 1, 1, 0),
+	Position = UDim2.new(1, -1, 0, 0),
+	BackgroundColor3 = Core.T.line,
+	BorderSizePixel = 0,
+}, SIDE)
+
+local searchBox = mk("TextBox", {
+	Size = UDim2.new(1, -16, 0, 24),
+	Position = UDim2.fromOffset(8, 8),
+	BackgroundColor3 = Core.T.panel2,
+	BorderSizePixel = 0,
+	Font = Enum.Font.Code,
+	TextSize = 11,
+	TextColor3 = Core.T.text,
+	PlaceholderText = "search...",
+	PlaceholderColor3 = Core.T.dim,
+	Text = "",
+	ClearTextOnFocus = false,
+}, SIDE)
+corner(searchBox, 5)
+
+local tabList = mk("ScrollingFrame", {
+	Size = UDim2.new(1, 0, 1, -40),
+	Position = UDim2.fromOffset(0, 40),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 2,
+	ScrollBarImageColor3 = Core.T.line,
+	CanvasSize = UDim2.new(0, 0, 0, 400),
+}, SIDE)
+mk("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, tabList)
+
+local CONTENT = mk("Frame", {
+	Size = UDim2.new(1, -149, 1, -38 - 24),
+	Position = UDim2.fromOffset(149, 38),
+	BackgroundTransparency = 1,
+}, win)
+
+local STATUS = mk("Frame", {
+	Size = UDim2.new(1, 0, 0, 24),
+	Position = UDim2.new(0, 0, 1, -24),
+	BackgroundColor3 = Core.T.panel,
+	BorderSizePixel = 0,
+}, win)
+mk("Frame", {
+	Size = UDim2.new(1, 0, 0, 1),
+	BackgroundColor3 = Core.T.line,
+	BorderSizePixel = 0,
+}, STATUS)
+
+local statusLbl = mk("TextLabel", {
+	Size = UDim2.new(1, -16, 1, 0),
+	Position = UDim2.fromOffset(10, 0),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.Code,
+	TextSize = 10,
+	TextColor3 = Core.T.dim,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "ready",
+}, STATUS)
+
+local grip = mk("Frame", {
+	Size = UDim2.fromOffset(14, 14),
+	Position = UDim2.new(1, -14, 1, -14),
+	BackgroundTransparency = 1,
+}, win)
+mk("Frame", {
+	Size = UDim2.fromOffset(8, 8),
+	Position = UDim2.fromOffset(4, 4),
+	BackgroundColor3 = Core.T.line,
+	BorderSizePixel = 0,
+	Rotation = 45,
+}, grip)
+
+--==============================================================
+--  COMPONENTS
+--==============================================================
+local function register(row, text)
+	row:SetAttribute("search", tostring(text):lower())
+	table.insert(UI.rows, row)
+end
+
+local function page(name, icon)
+	local p = mk("ScrollingFrame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 3,
+		ScrollBarImageColor3 = Core.T.line,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		Visible = false,
+	}, CONTENT)
+	mk("UIPadding", {
+		PaddingTop = UDim.new(0, 8),
+		PaddingLeft = UDim.new(0, 12),
+		PaddingRight = UDim.new(0, 12),
+		PaddingBottom = UDim.new(0, 12),
+	}, p)
+	mk("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, p)
+	UI.pages[name] = p
+
+	local tb = mk("TextButton", {
+		Size = UDim2.new(1, -8, 0, 28),
+		Position = UDim2.fromOffset(4, 0),
+		BackgroundColor3 = Core.T.panel,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Font = Enum.Font.Code,
+		TextSize = 11,
+		TextColor3 = Core.T.dim,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "  " .. (icon or "") .. " " .. name,
+	}, tabList)
+	tb:SetAttribute("tabName", name)
+	corner(tb, 5)
+	register(tb, name)
+	return p, tb
+end
+
+local function selectTab(name)
+	for n, p in pairs(UI.pages) do
+		p.Visible = (n == name)
+	end
+	UI.active = name
+	for _, child in ipairs(tabList:GetChildren()) do
+		if child:IsA("TextButton") then
+			local sel = child:GetAttribute("tabName") == name
+			child.TextColor3 = sel and Core.T.accent or Core.T.dim
+			child.BackgroundTransparency = sel and 0 or 1
+			child.BackgroundColor3 = Core.T.panel2
+		end
+	end
+	Core.info("tab -> " .. tostring(name))
+end
+
+local function section(par, title)
+	local f = mk("Frame", { Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1 }, par)
+	mk("TextLabel", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.Code,
+		TextSize = 10,
+		TextColor3 = Core.T.accent2,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "// " .. tostring(title):upper(),
+	}, f)
+	return f
+end
+
+local function note(par, text)
+	return mk("TextLabel", {
+		Size = UDim2.new(1, 0, 0, 16),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.Code,
+		TextSize = 9,
+		TextColor3 = Core.T.dim,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = text,
+	}, par)
+end
+
+local function toggle(par, text, key, tip)
+	local row = mk("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1 }, par)
+	register(row, text)
+	mk("TextLabel", {
+		Size = UDim2.new(1, -50, 1, 0),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.Gotham,
+		TextSize = 12,
+		TextColor3 = Core.T.text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = text,
+	}, row)
+	local sw = mk("Frame", {
+		Size = UDim2.fromOffset(34, 18),
+		Position = UDim2.new(1, -34, 0.5, -9),
+		BackgroundColor3 = Color3.fromRGB(40, 44, 56),
+	}, row)
+	corner(sw, 9)
+	local knob = mk("Frame", {
+		Size = UDim2.fromOffset(14, 14),
+		Position = UDim2.new(0, 2, 0.5, -7),
+		BackgroundColor3 = Color3.fromRGB(235, 238, 245),
+	}, sw)
+	corner(knob, 7)
+
+	local on = S[key] and true or false
+	local function paint()
+		TS:Create(sw, TweenInfo.new(0.14), {
+			BackgroundColor3 = on and Core.T.accent or Color3.fromRGB(40, 44, 56),
+		}):Play()
+		TS:Create(knob, TweenInfo.new(0.14), {
+			Position = on and UDim2.new(1, -16, 0.5, -7) or UDim2.new(0, 2, 0.5, -7),
+		}):Play()
+	end
+
+	local hit = mk("TextButton", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = "",
+	}, row)
+	Core.track(hit.MouseButton1Click:Connect(function()
+		on = not on
+		S[key] = on
+		paint()
+		Core.info(text .. " = " .. tostring(on))
+	end))
+	if tip then
+		Core.track(row.MouseEnter:Connect(function()
+			statusLbl.Text = tip
+		end))
+	end
+	paint()
+	return row
+end
+
+local function slider(par, text, key, minv, maxv, step, fmt, cb)
+	local row = mk("Frame", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1 }, par)
+	register(row, text)
+	local lbl = mk("TextLabel", {
+		Size = UDim2.new(1, 0, 0, 16),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.Gotham,
+		TextSize = 11,
+		TextColor3 = Core.T.text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = text .. "   " .. fmt:format(S[key]),
+	}, row)
+	local track = mk("Frame", {
+		Size = UDim2.new(1, 0, 0, 5),
+		Position = UDim2.fromOffset(0, 22),
+		BackgroundColor3 = Core.T.panel2,
+		BorderSizePixel = 0,
+	}, row)
+	corner(track, 3)
+	local ratio = math.clamp((S[key] - minv) / (maxv - minv), 0, 1)
+	local fill = mk("Frame", {
+		Size = UDim2.new(ratio, 0, 1, 0),
+		BackgroundColor3 = Core.T.accent,
+		BorderSizePixel = 0,
+	}, track)
+	corner(fill, 3)
+
+	local function setFromX(x)
+		local a = math.clamp((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
+		local v = minv + (maxv - minv) * a
+		v = math.floor(v / step + 0.5) * step
+		v = math.clamp(v, minv, maxv)
+		S[key] = v
+		fill.Size = UDim2.new((v - minv) / (maxv - minv), 0, 1, 0)
+		lbl.Text = text .. "   " .. fmt:format(v)
+		if cb then
+			pcall(cb, v)
+		end
+	end
+
+	local drag = false
+	local hit = mk("TextButton", {
+		Size = UDim2.new(1, 0, 0, 14),
+		Position = UDim2.fromOffset(0, 16),
+		BackgroundTransparency = 1,
+		Text = "",
+	}, row)
+	Core.track(hit.MouseButton1Down:Connect(function()
+		drag = true
+		setFromX(UIS:GetMouseLocation().X)
+	end))
+	Core.track(UIS.InputChanged:Connect(function(i)
+		if drag and i.UserInputType == Enum.UserInputType.MouseMovement then
+			setFromX(UIS:GetMouseLocation().X)
+		end
+	end))
+	Core.track(UIS.InputEnded:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseButton1 then
+			drag = false
+		end
+	end))
+	return row
+end
+
+local function stepper(par, text, key, step, minv, maxv, fmt)
+	local row = mk("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1 }, par)
+	register(row, text)
+	local lbl = mk("TextLabel", {
+		Size = UDim2.new(1, -100, 1, 0),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.Gotham,
+		TextSize = 12,
+		TextColor3 = Core.T.text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = text .. "   " .. fmt:format(S[key]),
+	}, row)
+	local function b(txt, x, sign)
+		local btn = mk("TextButton", {
+			Size = UDim2.fromOffset(26, 20),
+			Position = UDim2.new(1, x, 0.5, -10),
+			BackgroundColor3 = Core.T.panel2,
+			BorderSizePixel = 0,
+			Font = Enum.Font.Code,
+			TextSize = 12,
+			TextColor3 = Core.T.text,
+			Text = txt,
+		}, row)
+		corner(btn, 5)
+		Core.track(btn.MouseButton1Click:Connect(function()
+			S[key] = math.clamp(S[key] + sign * step, minv, maxv)
+			lbl.Text = text .. "   " .. fmt:format(S[key])
+		end))
+	end
+	b("-", -58, -1)
+	b("+", -28, 1)
+	return row
+end
+
+local function button(par, text, col, txtcol, cb)
+	local b = mk("TextButton", {
+		Size = UDim2.new(1, 0, 0, 24),
+		BackgroundColor3 = col,
+		BorderSizePixel = 0,
+		Font = Enum.Font.GothamBold,
+		TextSize = 11,
+		TextColor3 = txtcol or Color3.fromRGB(12, 12, 16),
+		Text = text,
+	}, par)
+	corner(b, 5)
+	Core.track(b.MouseButton1Click:Connect(function()
+		local ok, err = pcall(cb)
+		if not ok then
+			Core.err(text .. " :: " .. tostring(err))
+		end
+	end))
+	return b
+end
+
+local function textbox(par, text, key, placeholder)
+	local row = mk("Frame", { Size = UDim2.new(1, 0, 0, 44), BackgroundTransparency = 1 }, par)
+	register(row, text)
+	mk("TextLabel", {
+		Size = UDim2.new(1, 0, 0, 16),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.Gotham,
+		TextSize = 11,
+		TextColor3 = Core.T.text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = text,
+	}, row)
+	local tb = mk("TextBox", {
+		Size = UDim2.new(1, 0, 0, 24),
+		Position = UDim2.fromOffset(0, 18),
+		BackgroundColor3 = Core.T.panel2,
+		BorderSizePixel = 0,
+		Font = Enum.Font.Code,
+		TextSize = 11,
+		TextColor3 = Core.T.text,
+		PlaceholderText = placeholder or "",
+		PlaceholderColor3 = Core.T.dim,
+		Text = tostring(S[key] or ""),
+		ClearTextOnFocus = false,
+	}, row)
+	corner(tb, 5)
+	Core.track(tb.FocusLost:Connect(function()
+		S[key] = tb.Text
+		Core.info(text .. " -> " .. tb.Text)
+	end))
+	return row
+end
+
+local function dropdown(par, text, key, items, cb)
+	local row = mk("Frame", {
+		Size = UDim2.new(1, 0, 0, 26),
+		BackgroundTransparency = 1,
+		ZIndex = 5,
+	}, par)
+	register(row, text)
+	mk("TextLabel", {
+		Size = UDim2.new(1, -110, 1, 0),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.Gotham,
+		TextSize = 12,
+		TextColor3 = Core.T.text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = text,
+	}, row)
+	local sel = mk("TextButton", {
+		Size = UDim2.fromOffset(100, 20),
+		Position = UDim2.new(1, -100, 0.5, -10),
+		BackgroundColor3 = Core.T.panel2,
+		BorderSizePixel = 0,
+		Font = Enum.Font.Code,
+		TextSize = 10,
+		TextColor3 = Core.T.accent,
+		Text = tostring(S[key]),
+		ZIndex = 6,
+	}, row)
+	corner(sel, 5)
+
+	local list = mk("Frame", {
+		Size = UDim2.fromOffset(100, 0),
+		Position = UDim2.new(1, -100, 1, 2),
+		BackgroundColor3 = Core.T.panel2,
+		BorderSizePixel = 0,
+		Visible = false,
+		ZIndex = 20,
+	}, row)
+	corner(list, 5)
+	stroke(list, Core.T.line, 1)
+	mk("UIListLayout", { Padding = UDim.new(0, 1) }, list)
+
+	local open = false
+	for _, item in ipairs(items) do
+		local it = mk("TextButton", {
+			Size = UDim2.new(1, 0, 0, 18),
+			BackgroundTransparency = 1,
+			Font = Enum.Font.Code,
+			TextSize = 10,
+			TextColor3 = Core.T.text,
+			Text = " " .. item,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 21,
+		}, list)
+		Core.track(it.MouseButton1Click:Connect(function()
+			S[key] = item
+			sel.Text = item
+			open = false
+			list.Visible = false
+			list.Size = UDim2.fromOffset(100, 0)
+			row.Size = UDim2.new(1, 0, 0, 26)
+			if cb then
+				pcall(cb, item)
+			end
+		end))
+	end
+	Core.track(sel.MouseButton1Click:Connect(function()
+		open = not open
+		list.Visible = open
+		local h = #items * 19
+		list.Size = open and UDim2.fromOffset(100, h) or UDim2.fromOffset(100, 0)
+		row.Size = open and UDim2.new(1, 0, 0, 26 + h + 4) or UDim2.new(1, 0, 0, 26)
+	end))
+	return row
+end
+
+local function keybind(par, text, action, defaultKey)
+	local row = mk("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1 }, par)
+	register(row, text)
+	mk("TextLabel", {
+		Size = UDim2.new(1, -110, 1, 0),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.Gotham,
+		TextSize = 12,
+		TextColor3 = Core.T.text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = text,
+	}, row)
+	local btn = mk("TextButton", {
+		Size = UDim2.fromOffset(100, 20),
+		Position = UDim2.new(1, -100, 0.5, -10),
+		BackgroundColor3 = Core.T.panel2,
+		BorderSizePixel = 0,
+		Font = Enum.Font.Code,
+		TextSize = 10,
+		TextColor3 = Core.T.accent,
+		Text = defaultKey or "none",
+	}, row)
+	corner(btn, 5)
+	if defaultKey and defaultKey ~= "" then
+		UI.binds[defaultKey] = action
+	end
+	local listening = false
+	Core.track(btn.MouseButton1Click:Connect(function()
+		listening = true
+		btn.Text = "..."
+	end))
+	Core.track(UIS.InputBegan:Connect(function(i, gp)
+		if listening and not gp and i.UserInputType == Enum.UserInputType.Keyboard then
+			listening = false
+			btn.Text = i.KeyCode.Name
+			UI.binds[i.KeyCode.Name] = action
+			Core.info("bind " .. text .. " -> " .. i.KeyCode.Name)
+		end
+	end))
+	return row
+end
+
+--==============================================================
+--  NOTIFICATIONS
+--==============================================================
+local NOTI = mk("Frame", {
+	Size = UDim2.fromOffset(240, 300),
+	Position = UDim2.new(1, -256, 0, 16),
+	BackgroundTransparency = 1,
+	ZIndex = 50,
+}, ROOT)
+mk("UIListLayout", {
+	Padding = UDim.new(0, 6),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	HorizontalAlignment = Enum.HorizontalAlignment.Right,
+}, NOTI)
+
+local function notify(text, kind)
+	local col = kind == "bad" and Core.T.bad or kind == "ok" and Core.T.ok or Core.T.accent
+	local f = mk("Frame", {
+		Size = UDim2.new(1, 0, 0, 30),
+		BackgroundColor3 = Core.T.panel,
+		BorderSizePixel = 0,
+	}, NOTI)
+	corner(f, 6)
+	mk("Frame", {
+		Size = UDim2.fromOffset(3, 30),
+		BackgroundColor3 = col,
+		BorderSizePixel = 0,
+	}, f)
+	mk("TextLabel", {
+		Size = UDim2.new(1, -14, 1, 0),
+		Position = UDim2.fromOffset(10, 0),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.Code,
+		TextSize = 10,
+		TextColor3 = Core.T.text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextWrapped = true,
+		Text = text,
+	}, f)
+	task.delay(3.2, function()
+		if f and f.Parent then
+			pcall(function()
+				TS:Create(f, TweenInfo.new(0.2), { BackgroundTransparency = 1 }):Play()
+			end)
+			task.wait(0.22)
+			pcall(function() f:Destroy() end)
+		end
+	end)
+end
+
+--==============================================================
+--  TABS + PAGES
+--==============================================================
+local pFarm = page("FARM", ">")
+local pCur  = page("CURRENCY", "$")
+local pCbt  = page("COMBAT", "+")
+local pLuck = page("LUCK", "%")
+local pMisc = page("MISC", "~")
+local pLog  = page("CONSOLE", "#")
+local pCfg  = page("CONFIG", "=")
+
+for _, tb in ipairs(tabList:GetChildren()) do
+	if tb:IsA("TextButton") then
+		Core.track(tb.MouseButton1Click:Connect(function()
+			selectTab(tb:GetAttribute("tabName"))
+		end))
+	end
+end
+selectTab("FARM")
+
+Core.track(searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+	local q = searchBox.Text:lower()
+	for _, r in ipairs(UI.rows) do
+		if r:IsA("TextButton") then
+			r.Visible = q == "" or (r:GetAttribute("search") or ""):find(q, 1, true) ~= nil
+		end
+	end
+	for _, child in ipairs(tabList:GetChildren()) do
+		if child:IsA("TextButton") then
+			child.Visible = q == "" or child.Text:lower():find(q, 1, true) ~= nil
+		end
+	end
+end))
+
+--==============================================================
+--  FARM PAGE
+--==============================================================
+section(pFarm, "automation")
+toggle(pFarm, "Auto Place", "AutoPlace", "plots에 유닛 자동 배치")
+toggle(pFarm, "Auto Upgrade", "AutoUpgrade", "N개마다 업그레이드")
+toggle(pFarm, "Auto Sell", "AutoSell", "주기적으로 전부 판매")
+toggle(pFarm, "Auto Start", "AutoStart", "매치 자동 시작")
+toggle(pFarm, "Skip Wave", "SkipWave", "웨이브 스킵 리모트 연사")
+
+section(pFarm, "tuning")
+slider(pFarm, "Place Speed", "PlaceRate", 0.04, 0.5, 0.01, "%.2fs")
+stepper(pFarm, "Upgrade Every N", "UpgradeAt", 1, 1, 10, "%d")
+textbox(pFarm, "Unit Pool (쉼표 구분)", "Units", "Camera Man, ...")
+
+section(pFarm, "diagnostics")
+local plotLbl = note(pFarm, "plots: ready")
+button(pFarm, "Rescan Plots", Core.T.panel2, Core.T.text, function()
+	local p = plots()
+	plotLbl.Text = "plots: " .. #p
+	Core.ok("plots = " .. #p)
+end)
+button(pFarm, "Print Remote Index", Core.T.panel2, Core.T.text, function()
+	for k, v in pairs(Remotes.index) do
+		for _, r in ipairs(v) do
+			Core.info(k .. " -> " .. r:GetFullName())
+		end
+	end
+end)
+
+--==============================================================
+--  CURRENCY PAGE
+--==============================================================
+section(pCur, "balance")
+toggle(pCur, "Infinite Coins", "InfCoins", "로컬 머니 값 설정")
+toggle(pCur, "Infinite Gems", "InfGems", "로컬 젬 값 설정")
+toggle(pCur, "Freeze Balance", "Freeze", "로컬 값 주기적 유지")
+toggle(pCur, "Free Summon Spam", "FreeSummon", "뽑기 리모트 연사")
+
+section(pCur, "actions")
+button(pCur, "Refill Balance", Core.T.ok, nil, refill)
+slider(pCur, "Target Amount", "Amount", 1e6, 1e12, 1e6, "%.0f")
+
+local curLbl = note(pCur, "currencies: -")
+task.spawn(function()
+	while ROOT and ROOT.Parent do
+		local names = {}
+		for _, v in ipairs(lsValues()) do
+			table.insert(names, v.Name)
+		end
+		curLbl.Text = "currencies: " .. (#names > 0 and table.concat(names, ", ") or "none")
+		task.wait(1)
+	end
+end)
+
+--==============================================================
+--  COMBAT PAGE
+--==============================================================
+section(pCbt, "units")
+toggle(pCbt, "No Attack Delay", "NoDelay", "유닛 쿨다운 속성 0 시도")
+toggle(pCbt, "God Units", "GodUnits", "전체 플롯 업그레이드 연사")
+
+section(pCbt, "vision")
+toggle(pCbt, "ESP", "ESP", "적 하이라이트")
+dropdown(pCbt, "ESP Color", "EspColor", { "Red", "Cyan", "Green", "Purple", "White" })
+
+section(pCbt, "info")
+note(pCbt, "공격 딜레이 속성명은 게임 패치마다 달라질 수 있음.")
+button(pCbt, "Print Attributes", Core.T.panel2, Core.T.text, function()
+	for _, d in ipairs(WS:GetDescendants()) do
+		if d:IsA("Model") and d:FindFirstChildOfClass("Humanoid") then
+			for a, v in pairs(d:GetAttributes()) do
+				Core.info(d.Name .. "." .. a .. "=" .. tostring(v))
+			end
+		end
+	end
+end)
+
+--==============================================================
+--  LUCK PAGE
+--==============================================================
+section(pLuck, "booster")
+local luckLbl = note(pLuck, "current luck: x0")
+local function setLuck(v)
+	S.Luck = v
+	luckLbl.Text = "current luck: x" .. tostring(v)
+	Remotes.fire("luck", v)
+end
+
+local grid = mk("Frame", { Size = UDim2.new(1, 0, 0, 56), BackgroundTransparency = 1 }, pLuck)
+local gridLayout = mk("UIGridLayout", {
+	CellSize = UDim2.new(1 / 3, -4, 0, 24),
+	CellPadding = UDim2.fromOffset(4, 4),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+}, grid)
+gridLayout.Name = "GridLayout"
+
+local TIERS = {
+	{ "+1K",   1e3, Color3.fromRGB(80, 170, 255) },
+	{ "+10K",  1e4, Color3.fromRGB(90, 220, 140) },
+	{ "+100K", 1e5, Color3.fromRGB(235, 215, 90) },
+	{ "+1M",   1e6, Color3.fromRGB(255, 110, 110) },
+	{ "+10M",  1e7, Color3.fromRGB(190, 120, 255) },
+	{ "+100M", 1e8, Color3.fromRGB(255, 160, 70) },
+}
+for _, t in ipairs(TIERS) do
+	local b = mk("TextButton", {
+		BackgroundColor3 = t[3],
+		BorderSizePixel = 0,
+		Font = Enum.Font.GothamBold,
+		TextSize = 11,
+		TextColor3 = Color3.fromRGB(12, 12, 16),
+		Text = t[1],
+	}, grid)
+	corner(b, 5)
+	Core.track(b.MouseButton1Click:Connect(function()
+		setLuck(S.Luck + t[2])
+	end))
+end
+
+button(pLuck, "INJECT", Core.T.accent2, nil, function()
+	Remotes.fire("luck", S.Luck)
+	Core.ok("inject x" .. S.Luck)
+end)
+button(pLuck, "RESET (back to base)", Core.T.panel2, Core.T.dim, function()
+	setLuck(0)
+end)
+
+section(pLuck, "auto roll")
+toggle(pLuck, "Auto Roll", "AutoRoll", "뽑기 자동")
+slider(pLuck, "Roll Interval", "RollRate", 0.2, 3, 0.05, "%.2fs")
+
+section(pLuck, "rarity table")
+local rar = mk("Frame", { Size = UDim2.new(1, 0, 0, 136), BackgroundColor3 = Core.T.panel2 }, pLuck)
+corner(rar, 6)
+mk("UIListLayout", { Padding = UDim.new(0, 1) }, rar)
+for i, e in ipairs({
+	{ "INF", "0.001%", Color3.fromRGB(255, 90, 160) },
+	{ "Z++", "0.010%", Color3.fromRGB(255, 120, 90) },
+	{ "Z+",  "0.050%", Color3.fromRGB(255, 170, 80) },
+	{ "Z",   "0.150%", Color3.fromRGB(235, 210, 80) },
+	{ "S+",  "0.600%", Color3.fromRGB(140, 220, 110) },
+	{ "S",   "1.400%", Color3.fromRGB(90, 190, 235) },
+	{ "A+",  "3.500%", Color3.fromRGB(130, 150, 255) },
+}) do
+	local r = mk("Frame", { Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, LayoutOrder = i }, rar)
+	mk("TextLabel", {
+		Size = UDim2.fromOffset(44, 18),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.Code,
+		TextSize = 11,
+		TextColor3 = e[3],
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "  " .. e[1],
+	}, r)
+	mk("TextLabel", {
+		Size = UDim2.new(1, -44, 1, 0),
+		Position = UDim2.fromOffset(44, 0),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.Code,
+		TextSize = 10,
+		TextColor3 = Core.T.dim,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Text = e[2] .. "   ",
+	}, r)
+end
+
+--==============================================================
+--  MISC PAGE
+--==============================================================
+section(pMisc, "session")
+toggle(pMisc, "Auto Rejoin", "AutoRejoin", "텔레포트 시 스크립트 유지")
+toggle(pMisc, "Anti AFK", "AntiAfk", "유휴 킥 방지")
+toggle(pMisc, "FPS Boost", "FpsBoost", "조명/그림자 다이어트")
+button(pMisc, "Rejoin Now", Core.T.panel2, Core.T.text, function()
+	pcall(function() Tele:Teleport(game.PlaceId, LP) end)
+end)
+button(pMisc, "Server Hop", Core.T.panel2, Core.T.text, function()
+	local ok = pcall(function()
+		local list = Http:JSONDecode(game:HttpGet("https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"))
+		for _, s in ipairs(list.data or {}) do
+			if s.id ~= game.JobId and s.playing < s.maxPlayers then
+				Tele:TeleportToPlaceInstance(game.PlaceId, s.id, LP)
+				return
+			end
+		end
+		notify("no available server", "bad")
+	end)
+	if not ok then
+		notify("hop failed", "bad")
+	end
+end)
+
+section(pMisc, "ui")
+keybind(pMisc, "Toggle UI", "toggle_ui", "RightShift")
+dropdown(pMisc, "Accent", "Accent", { "Cyan", "Violet", "Lime", "Amber" })
+note(pMisc, "RightShift 키로 창 표시/숨김을 전환합니다.")
+
+section(pMisc, "credits")
+note(pMisc, "TTD HUB v" .. VERSION .. " :: built for testing")
+note(pMisc, "부계정 권장. 밴 리스크는 본인 책임.")
+
+--==============================================================
+--  CONSOLE PAGE
+--==============================================================
+local logBox = mk("ScrollingFrame", {
+	Size = UDim2.new(1, 0, 1, -34),
+	BackgroundColor3 = Core.T.panel2,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 3,
+	ScrollBarImageColor3 = Core.T.line,
+	CanvasSize = UDim2.new(0, 0, 0, 0),
+}, pLog)
+corner(logBox, 6)
+mk("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, logBox)
+mk("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, logBox)
+
+local logCount = 0
+Core.sink = function(line)
+	if not (logBox and logBox.Parent) then
+		return
+	end
+	logCount += 1
+	mk("TextLabel", {
+		Size = UDim2.new(1, 0, 0, 13),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.Code,
+		TextSize = 10,
+		TextColor3 = Core.T.text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = line,
+		LayoutOrder = logCount,
+	}, logBox)
+	logBox.CanvasSize = UDim2.new(0, 0, 0, logCount * 15)
+	logBox.CanvasPosition = Vector2.new(0, math.max(0, logCount * 15 - logBox.AbsoluteSize.Y))
+	if logCount > 200 then
+		local first = logBox:FindFirstChildOfClass("TextLabel")
+		if first then
+			first:Destroy()
+		end
+	end
+end
+
+local logBtns = mk("Frame", { Size = UDim2.new(1, 0, 0, 26), Position = UDim2.new(0, 0, 1, -30), BackgroundTransparency = 1 }, pLog)
+mk("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }, logBtns)
+
+local cb1 = mk("TextButton", {
+	Size = UDim2.new(0.5, -3, 1, 0),
+	BackgroundColor3 = Core.T.panel2,
+	BorderSizePixel = 0,
+	Font = Enum.Font.Code,
+	TextSize = 10,
+	TextColor3 = Core.T.text,
+	Text = "clear",
+}, logBtns)
+corner(cb1, 5)
+Core.track(cb1.MouseButton1Click:Connect(function()
+	for _, c in ipairs(logBox:GetChildren()) do
+		if c:IsA("TextLabel") then
+			c:Destroy()
+		end
+	end
+	logCount = 0
+	logBox.CanvasSize = UDim2.new(0, 0, 0, 0)
+end))
+
+local cb2 = mk("TextButton", {
+	Size = UDim2.new(0.5, -3, 1, 0),
+	BackgroundColor3 = Core.T.panel2,
+	BorderSizePixel = 0,
+	Font = Enum.Font.Code,
+	TextSize = 10,
+	TextColor3 = Core.T.text,
+	Text = "copy",
+}, logBtns)
+corner(cb2, 5)
+Core.track(cb2.MouseButton1Click:Connect(function()
+	if setclipboard then
+		pcall(setclipboard, table.concat(Core.log, "\n"))
+		notify("log copied", "ok")
+	else
+		notify("setclipboard unavailable", "bad")
+	end
+end))
+
+--==============================================================
+--  CONFIG PAGE
+--==============================================================
+section(pCfg, "presets")
+button(pCfg, "Save Config", Core.T.ok, nil, function()
+	if not writefile then
+		notify("writefile unavailable", "bad")
+		return
+	end
+	pcall(writefile, "TTDHUB.json", Http:JSONEncode(S))
+	Core.ok("config saved")
+end)
+button(pCfg, "Load Config", Core.T.panel2, Core.T.text, function()
+	if not (readfile and isfile and isfile("TTDHUB.json")) then
+		notify("no config", "bad")
+		return
+	end
+	local ok, data = pcall(function()
+		return Http:JSONDecode(readfile("TTDHUB.json"))
+	end)
+	if not ok then
+		notify("parse failed", "bad")
+		return
+	end
+	for k, v in pairs(data) do
+		if S[k] ~= nil then
+			S[k] = v
+		end
+	end
+	setWindowVisible(S.Visible ~= false)
+	Core.ok("config loaded")
+end)
+button(pCfg, "Export String", Core.T.panel2, Core.T.text, function()
+	if setclipboard then
+		pcall(setclipboard, Http:JSONEncode(S))
+		notify("exported", "ok")
+	end
+end)
+
+section(pCfg, "remote binding")
+note(pCfg, "자동 탐색이 실패하면 여기서 직접 리모트 이름을 지정하세요.")
+local bindBox = mk("TextBox", {
+	Size = UDim2.new(1, 0, 0, 24),
+	BackgroundColor3 = Core.T.panel2,
+	BorderSizePixel = 0,
+	Font = Enum.Font.Code,
+	TextSize = 10,
+	TextColor3 = Core.T.text,
+	PlaceholderText = "key=RemoteName  (예: place=PlaceUnit)",
+	PlaceholderColor3 = Core.T.dim,
+	Text = "",
+	ClearTextOnFocus = false,
+}, pCfg)
+corner(bindBox, 5)
+button(pCfg, "Apply Binding", Core.T.panel2, Core.T.text, function()
+	local k, v = bindBox.Text:match("^%s*(%w+)%s*=%s*(.+)$")
+	if not k then
+		notify("bad format", "bad")
+		return
+	end
+	Remotes.bind(k, v)
+end)
+
+section(pCfg, "danger")
+button(pCfg, "Full Unload", Core.T.bad, nil, function()
+	if getgenv and getgenv().__TTDHUB then
+		getgenv().__TTDHUB.destroy()
+	end
+end)
+
+--==============================================================
+--  WINDOW CHROME
+--==============================================================
+local minimized = false
+local function setMin(v)
+	minimized = v
+	for _, p in pairs(UI.pages) do
+		p.Visible = (not v) and (p == UI.pages[UI.active])
+	end
+	SIDE.Visible = not v
+	STATUS.Visible = not v
+	grip.Visible = not v
+	winStroke.Visible = not v
+	if v then
+		win.Size = UDim2.fromOffset(WIN_W, 38)
+		minBtn.Text = "+"
+	else
+		win.Size = UDim2.fromOffset(WIN_W, WIN_H)
+		minBtn.Text = "-"
+	end
+end
+
+Core.track(minBtn.MouseButton1Click:Connect(function()
+	setMin(not minimized)
+end))
+Core.track(TOP.InputBegan:Connect(function(i)
+	if minimized and i.UserInputType == Enum.UserInputType.MouseButton1 then
+		setMin(false)
+	end
+end))
+
+local drag, dStart, sStart, resizing, rStart = false, nil, nil, false, nil
+Core.track(TOP.InputBegan:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.MouseButton1 and not minimized then
+		drag = true
+		dStart = i.Position
+		sStart = win.Position
+	end
+end))
+Core.track(grip.InputBegan:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.MouseButton1 and not minimized then
+		resizing = true
+		rStart = i.Position
+	end
+end))
+Core.track(UIS.InputChanged:Connect(function(i)
+	if i.UserInputType ~= Enum.UserInputType.MouseMovement then
+		return
+	end
+	if drag and dStart then
+		local delta = i.Position - dStart
+		win.Position = UDim2.new(sStart.X.Scale, sStart.X.Offset + delta.X, sStart.Y.Scale, sStart.Y.Offset + delta.Y)
+	end
+	if resizing and rStart then
+		local delta = i.Position - rStart
+		WIN_W = math.clamp(win.AbsoluteSize.X + delta.X, 520, 1100)
+		WIN_H = math.clamp(win.AbsoluteSize.Y + delta.Y, 300, 800)
+		win.Size = UDim2.fromOffset(WIN_W, WIN_H)
+		rStart = i.Position
+	end
+end))
+Core.track(UIS.InputEnded:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.MouseButton1 then
+		drag = false
+		resizing = false
+	end
+end))
+Core.track(closeBtn.MouseButton1Click:Connect(function()
+	if getgenv and getgenv().__TTDHUB then
+		getgenv().__TTDHUB.destroy()
+	end
+end))
+
+--==============================================================
+--  CURRENCY SYNC (안전 루프)
+--==============================================================
+task.spawn(function()
+	while ROOT and ROOT.Parent do
+		if S.Freeze or S.InfCoins or S.InfGems then
+			for _, v in ipairs(lsValues()) do
+				local g = isGem(v.Name)
+				if (g and S.InfGems) or (not g and S.InfCoins) then
+					pcall(function() v.Value = S.Amount end)
+				end
+			end
+			for _, a in ipairs({ "Coins", "Cash", "Money", "Gems", "Diamonds" }) do
+				if LP:GetAttribute(a) ~= nil then
+					pcall(function() LP:SetAttribute(a, S.Amount) end)
+				end
+			end
+		end
+		task.wait(0.2)
+	end
+end)
+
+--==============================================================
+--  ESP
+--==============================================================
+local HIGHLIGHTS = {}
+local ESP_COLORS = {
+	Red = Color3.fromRGB(255, 70, 80),
+	Cyan = Color3.fromRGB(43, 232, 255),
+	Green = Color3.fromRGB(90, 230, 150),
+	Purple = Color3.fromRGB(170, 110, 255),
+	White = Color3.fromRGB(255, 255, 255),
+}
+
+task.spawn(function()
+	while ROOT and ROOT.Parent do
+		if S.ESP then
+			local col = ESP_COLORS[S.EspColor] or ESP_COLORS.Red
+			for _, d in ipairs(WS:GetDescendants()) do
+				if d:IsA("Model") and d:FindFirstChildOfClass("Humanoid") and not HIGHLIGHTS[d] then
+					local h = Instance.new("Highlight")
+					h.FillColor = col
+					h.FillTransparency = 0.55
+					h.OutlineColor = Color3.fromRGB(255, 255, 255)
+					h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+					h.Parent = d
+					HIGHLIGHTS[d] = h
+				end
+			end
+			for m, h in pairs(HIGHLIGHTS) do
+				if not m.Parent then
+					pcall(function() h:Destroy() end)
+					HIGHLIGHTS[m] = nil
+				else
+					h.FillColor = col
+				end
+			end
+		else
+			for m, h in pairs(HIGHLIGHTS) do
+				pcall(function() h:Destroy() end)
+				HIGHLIGHTS[m] = nil
+			end
+		end
+		task.wait(0.5)
+	end
+end)
+
+--==============================================================
+--  LOOPS
+--==============================================================
+task.spawn(function()
+	while ROOT and ROOT.Parent do
+		if S.AutoPlace then
+			local pool = unitList()
+			local p = plots()
+			for i, part in ipairs(p) do
+				if not S.AutoPlace then
+					break
+				end
+				Remotes.fire("place", pool[(i - 1) % #pool + 1], part.CFrame, part)
+				Counters.placed += 1
+				if S.AutoUpgrade and S.UpgradeAt > 0 and (i % S.UpgradeAt == 0) then
+					Remotes.fire("upgrade", part)
+				end
+				task.wait(S.PlaceRate)
+			end
+			task.wait(0.3)
+		else
+			task.wait(0.2)
+		end
+	end
+end)
+
+task.spawn(function()
+	while ROOT and ROOT.Parent do
+		if S.SkipWave then
+			Remotes.fire("skip")
+			Counters.waves += 1
+		end
+		if S.AutoStart then
+			Remotes.fire("start")
+		end
+		task.wait(1.1)
+	end
+end)
+
+task.spawn(function()
+	while ROOT and ROOT.Parent do
+		if S.AutoRoll then
+			Remotes.fire("roll")
+			Counters.rolls += 1
+		end
+		task.wait(S.RollRate)
+	end
+end)
+
+task.spawn(function()
+	while ROOT and ROOT.Parent do
+		if S.FreeSummon then
+			Remotes.minCd = 0.01
+			Remotes.fire("roll")
+			Remotes.fire("roll", 1)
+			Remotes.fire("roll", true)
+			Remotes.fire("roll", "x1")
+		else
+			Remotes.minCd = 0.03
+		end
+		task.wait(0.3)
+	end
+end)
+
+task.spawn(function()
+	while ROOT and ROOT.Parent do
+		if S.AutoSell then
+			for _, p in ipairs(plots()) do
+				Remotes.fire("sell", p)
+				Counters.sold += 1
+				task.wait(0.05)
+			end
+		end
+		task.wait(2)
+	end
+end)
+
+task.spawn(function()
+	while ROOT and ROOT.Parent do
+		if S.GodUnits then
+			for _, p in ipairs(plots()) do
+				Remotes.fire("upgrade", p)
+				task.wait(0.04)
+			end
+		end
+		task.wait(0.7)
+	end
+end)
+
+task.spawn(function()
+	while ROOT and ROOT.Parent do
+		if S.NoDelay then
+			for _, d in ipairs(WS:GetDescendants()) do
+				if d:IsA("Model") and d:FindFirstChildOfClass("Humanoid") then
+					for _, a in ipairs({ "Cooldown", "AttackSpeed", "AttackDelay", "Delay", "FireRate", "Reload" }) do
+						if d:GetAttribute(a) ~= nil then
+							pcall(function() d:SetAttribute(a, 0) end)
+						end
+					end
+				end
+			end
+		end
+		task.wait(1)
+	end
+end)
+
+task.spawn(function()
+	while ROOT and ROOT.Parent do
+		if S.AntiAfk then
+			pcall(function()
+				local vu = game:GetService("VirtualUser")
+				vu:CaptureController()
+				vu:ClickButton1(Vector2.new())
+			end)
+		end
+		task.wait(55)
+	end
+end)
+
+task.spawn(function()
+	while ROOT and ROOT.Parent do
+		if S.FpsBoost then
+			pcall(function()
+				Lighting.GlobalShadows = false
+				Lighting.FogEnd = 9e9
+				Lighting.EnvironmentDiffuseScale = 0
+				Lighting.EnvironmentSpecularScale = 0
+				for _, e in ipairs(Lighting:GetDescendants()) do
+					if e:IsA("PostEffect") then
+						e.Enabled = false
+					end
+				end
+			end)
+		end
+		task.wait(3)
+	end
+end)
+
+if queue_on_teleport then
+	task.spawn(function()
+		while ROOT and ROOT.Parent do
+			if S.AutoRejoin then
+				pcall(queue_on_teleport, 'loadstring(game:HttpGet("' .. SCRIPT_URL .. '", true))()')
+			end
+			task.wait(4)
+		end
+	end)
+end
+
+--==============================================================
+--  KEYBINDS
+--==============================================================
+Core.track(UIS.InputBegan:Connect(function(i, gp)
+	if gp then
+		return
+	end
+	local action = UI.binds and UI.binds[i.KeyCode.Name]
+	if not action then
+		return
+	end
+	if action == "toggle_ui" then
+		setWindowVisible(not S.Visible)
+		notify("UI :: " .. (S.Visible and "shown" or "hidden"), "ok")
+		return
+	end
+	S[action] = not S[action]
+	notify(action .. " :: " .. tostring(S[action]), S[action] and "ok" or nil)
+end))
+
+--==============================================================
+--  STATUS LOOP
+--==============================================================
+local fps, frames, uptime = 0, 0, 0
+Core.track(Run.RenderStepped:Connect(function(dt)
+	frames += 1
+	uptime += (dt or (1 / 60))
+	if frames % 30 == 0 then
+		fps = math.floor(frames / 0.5)
+		frames = 0
+	end
+end))
+
+task.spawn(function()
+	while ROOT and ROOT.Parent do
+		local ping = "?"
+		pcall(function()
+			local n = Stats.Network.ServerStatsItem["Data Ping"]
+			ping = string.format("%.0f", n:GetValue())
+		end)
+		local rc = 0
+		for _ in pairs(Remotes.index) do
+			rc += 1
+		end
+		statusLbl.Text = string.format(
+			"fps %d  |  ping %sms  |  remotes %d  |  up %ds  |  placed %d  |  rolls %d",
+			fps, ping, rc, math.floor(uptime), Counters.placed, Counters.rolls
+		)
+		task.wait(1)
+	end
+end)
+
+--==============================================================
+--  BOOT FINISH
+--==============================================================
+attempt("scan", Remotes.scan)
+
+pcall(function()
+	if beaconGui then
+		beaconGui:Destroy()
+	end
+end)
+
+setWindowVisible(true)
+notify("TTD HUB v" .. VERSION .. " loaded", "ok")
+
+if getgenv then
+	getgenv().__TTDHUB = {
+		version = VERSION,
+		destroy = function()
+			for _, conn in ipairs(Core.connections) do
+				pcall(function() conn:Disconnect() end)
+			end
+			table.clear(Core.connections)
+			for m, h in pairs(HIGHLIGHTS) do
+				pcall(function() h:Destroy() end)
+				HIGHLIGHTS[m] = nil
+			end
+			pcall(function()
+				if ROOT then
+					ROOT:Destroy()
+				end
+			end)
+			pcall(function()
+				if beaconGui then
+					beaconGui:Destroy()
+				end
+			end)
+			if getgenv then
+				getgenv().__TTDHUB = nil
+			end
+			warn("[TTD] unloaded")
+		end,
+		state = S,
+		remotes = Remotes,
+		counters = Counters,
+	}
+end

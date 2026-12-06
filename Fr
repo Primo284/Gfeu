@@ -1,7 +1,8 @@
 --==============================================================
---   TTD HUB  ::  v2.0.4  "OVERDRIVE" (Unified Mobile & Shrink Fix)
+--   TTD HUB  ::  v2.0.5  "OVERDRIVE"
+--   (창 축소 / 복구 / 자유 이동 통합본)
 --==============================================================
-local VERSION = "2.0.4"
+local VERSION = "2.0.5"
 if getgenv and getgenv().__TTDHUB then
 	pcall(getgenv().__TTDHUB.destroy)
 end
@@ -16,6 +17,7 @@ local Stats    = game:GetService("Stats")
 local Tele     = game:GetService("TeleportService")
 local Http     = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
+local GuiService = game:GetService("GuiService")
 local LP       = Players.LocalPlayer or Players.PlayerAdded:Wait()
 
 local SCRIPT_URL = "https://raw.githubusercontent.com/you/ttd/main/hub.lua"
@@ -382,22 +384,23 @@ local function setWindowVisible(vis)
 	win.Visible = S.Visible
 end
 
--- 축소 상태(-) 미니 버튼: 누르면 복구, 드래그하면 이동
+-- 축소 상태 미니 버튼 (이 상태에서만 표시)
 local miniHit = mk("TextButton", {
 	Size = UDim2.fromScale(1, 1),
-	Position = UDim2.fromOffset(0, 0),
 	BackgroundColor3 = Core.T.panel,
 	BorderSizePixel = 0,
 	Font = Enum.Font.GothamBold,
-	TextSize = 15,
+	TextSize = 16,
 	TextColor3 = Core.T.accent,
 	Text = "+",
 	AutoButtonColor = false,
 	Visible = false,
-	ZIndex = 30,
+	Active = true,
+	Selectable = false,
+	ZIndex = 40,
 }, win)
 corner(miniHit, 8)
-stroke(miniHit, Core.T.accent, 1.5)
+local miniStroke = stroke(miniHit, Core.T.accent, 1.5)
 
 local TOP = mk("Frame", {
 	Size = UDim2.new(1, 0, 0, TOP_H),
@@ -1409,22 +1412,58 @@ button(pCfg, "Full Unload (창 삭제)", Core.T.bad, Color3.fromRGB(255, 255, 25
 end)
 
 --==============================================================
---  WINDOW CHROME (- 축소, 복구, × 창 삭제, 이동)
+--  WINDOW CHROME  (- 축소 / + 복구 / × 삭제 / 이동)
 --==============================================================
 local minimized = false
+local drag, draggingMini = false, false
+local dStart, sStart, movedDist = nil, nil, 0
+local resizing, rStart = false, nil
+
+local function viewportSize()
+	local cam = workspace.CurrentCamera
+	if cam and cam.ViewportSize.X > 0 then
+		return cam.ViewportSize, GuiService:GetGuiInset()
+	end
+	return Vector2.new(1280, 720), Vector2.zero
+end
+
+local function clampWin()
+	local vp, inset = viewportSize()
+	local sz = win.AbsoluteSize
+	local pos = win.AbsolutePosition
+	local minX, minY = 4, inset.Y + 4
+	local maxX = math.max(minX, vp.X - sz.X - 4)
+	local maxY = math.max(minY, vp.Y - sz.Y - 4)
+	win.Position = UDim2.fromOffset(
+		math.clamp(pos.X, minX, maxX),
+		math.clamp(pos.Y, minY, maxY)
+	)
+end
+
 local function setMin(v)
+	if minimized == v then
+		return
+	end
 	minimized = v
+	drag = false
+	draggingMini = false
+	dStart = nil
+	sStart = nil
+	movedDist = 0
+
 	TOP.Visible = not v
 	SIDE.Visible = not v
 	CONTENT.Visible = not v
 	STATUS.Visible = not v
 	grip.Visible = not v
 	winStroke.Visible = not v
+	miniStroke.Visible = v
 	miniHit.Visible = v
 
 	if v then
 		winCorner.CornerRadius = UDim.new(0, 8)
 		win.Size = UDim2.fromOffset(MINI_SIZE, MINI_SIZE)
+		miniHit.Text = "+"
 	else
 		winCorner.CornerRadius = UDim.new(0, 10)
 		win.Size = UDim2.fromOffset(WIN_W, WIN_H)
@@ -1432,10 +1471,38 @@ local function setMin(v)
 			p.Visible = (p == UI.pages[UI.active])
 		end
 	end
+	task.defer(clampWin)
+	Core.info(v and "window minimized" or "window restored")
+end
+
+local function beginDrag(input, isMini)
+	if drag then
+		return
+	end
+	drag = true
+	draggingMini = isMini
+	movedDist = 0
+	dStart = input.Position
+	sStart = win.Position
+end
+
+local function endDrag()
+	if drag then
+		clampWin()
+		if draggingMini and movedDist < 12 then
+			setMin(false)
+		end
+	end
+	drag = false
+	draggingMini = false
+	dStart = nil
+	sStart = nil
 end
 
 Core.track(minBtn.MouseButton1Click:Connect(function()
-	setMin(true)
+	if not minimized then
+		setMin(true)
+	end
 end))
 
 Core.track(closeBtn.MouseButton1Click:Connect(function()
@@ -1446,37 +1513,27 @@ Core.track(closeBtn.MouseButton1Click:Connect(function()
 	end
 end))
 
-local drag, dStart, sStart, movedDist = false, nil, nil, 0
-local resizing, rStart = false, nil
-
-local function beginDrag(input)
-	drag = true
-	movedDist = 0
-	dStart = input.Position
-	sStart = win.Position
-end
-
 Core.track(TOP.InputBegan:Connect(function(i)
 	if isPointerInput(i) and not minimized then
-		beginDrag(i)
+		beginDrag(i, false)
 	end
 end))
 
 Core.track(miniHit.InputBegan:Connect(function(i)
 	if isPointerInput(i) and minimized then
-		beginDrag(i)
+		beginDrag(i, true)
 	end
 end))
 
-Core.track(miniHit.MouseButton1Click:Connect(function()
-	if minimized and movedDist < 12 then
-		setMin(false)
+Core.track(miniHit.InputEnded:Connect(function(i)
+	if isPointerInput(i) then
+		endDrag()
 	end
 end))
 
-Core.track(miniHit.Activated:Connect(function()
-	if minimized and movedDist < 12 then
-		setMin(false)
+Core.track(TOP.InputEnded:Connect(function(i)
+	if isPointerInput(i) then
+		endDrag()
 	end
 end))
 
@@ -1512,8 +1569,10 @@ end))
 
 Core.track(UIS.InputEnded:Connect(function(i)
 	if isPointerInput(i) then
-		drag = false
 		resizing = false
+		if drag then
+			endDrag()
+		end
 	end
 end))
 

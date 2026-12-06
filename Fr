@@ -1,7 +1,7 @@
 --==============================================================
---   TTD HUB  ::  v2.0.2  "OVERDRIVE" (10x10 Shrink & Drag Fix)
+--   TTD HUB  ::  v2.0.3  "OVERDRIVE" (Mobile Compact & Touch Fix)
 --==============================================================
-local VERSION = "2.0.2"
+local VERSION = "2.0.3"
 if getgenv and getgenv().__TTDHUB then
 	pcall(getgenv().__TTDHUB.destroy)
 end
@@ -54,11 +54,11 @@ beaconGui.DisplayOrder = 1000
 pcall(function() beaconGui.Parent = GUI_PARENT end)
 
 local BEACON = Instance.new("TextLabel")
-BEACON.Size = UDim2.fromOffset(220, 26)
-BEACON.Position = UDim2.new(0, 24, 0, 24)
+BEACON.Size = UDim2.fromOffset(180, 22)
+BEACON.Position = UDim2.new(0, 16, 0, 16)
 BEACON.BackgroundColor3 = Color3.fromRGB(10, 10, 14)
 BEACON.Font = Enum.Font.Code
-BEACON.TextSize = 12
+BEACON.TextSize = 11
 BEACON.TextColor3 = Color3.fromRGB(43, 232, 255)
 BEACON.Text = " TTD HUB :: booting..."
 BEACON.Parent = beaconGui
@@ -319,7 +319,7 @@ local function unitList()
 end
 
 --==============================================================
---  GUI FRAMEWORK
+--  GUI FRAMEWORK (모바일 컴팩트 사이즈)
 --==============================================================
 local UI = {}
 UI.rows = {}
@@ -360,8 +360,12 @@ ROOT.DisplayOrder = 999
 ROOT.Enabled = true
 ROOT.Parent = GUI_PARENT
 
-local WIN_W, WIN_H = 660, 452
-local MINI_SIZE = 10
+-- 모바일에서도 상단 바와 버튼이 모두 들어오는 컴팩트 크기
+local WIN_W, WIN_H = 420, 270
+local SIDE_W = 112
+local TOP_H = 30
+local STATUS_H = 20
+local MINI_SIZE = 28
 
 local win = mk("Frame", {
 	Size = UDim2.fromOffset(WIN_W, WIN_H),
@@ -371,7 +375,7 @@ local win = mk("Frame", {
 	ClipsDescendants = true,
 	Visible = true,
 }, ROOT)
-local winCorner = corner(win, 12)
+local winCorner = corner(win, 10)
 local winStroke = stroke(win, Core.T.line, 1)
 
 local function setWindowVisible(vis)
@@ -379,20 +383,24 @@ local function setWindowVisible(vis)
 	win.Visible = S.Visible
 end
 
--- 축소(10x10) 상태에서 드래그/복구용 핸들
+-- 축소(-) 상태일 때 보이는 미니 복구/이동 버튼
 local miniHit = mk("TextButton", {
 	Size = UDim2.fromScale(1, 1),
 	Position = UDim2.fromOffset(0, 0),
-	BackgroundColor3 = Core.T.accent,
+	BackgroundColor3 = Core.T.panel,
 	BorderSizePixel = 0,
-	Text = "",
+	Font = Enum.Font.Code,
+	TextSize = 15,
+	TextColor3 = Core.T.accent,
+	Text = "+",
 	AutoButtonColor = false,
 	Visible = false,
 	ZIndex = 30,
 }, win)
+stroke(miniHit, Core.T.accent, 1.5)
 
 local TOP = mk("Frame", {
-	Size = UDim2.new(1, 0, 0, 38),
+	Size = UDim2.new(1, 0, 0, TOP_H),
 	BackgroundColor3 = Core.T.panel,
 	BorderSizePixel = 0,
 }, win)
@@ -405,54 +413,59 @@ mk("Frame", {
 }, TOP)
 
 mk("TextLabel", {
-	Size = UDim2.new(0, 190, 1, 0),
-	Position = UDim2.fromOffset(14, 0),
+	Size = UDim2.new(0, 120, 1, 0),
+	Position = UDim2.fromOffset(10, 0),
 	BackgroundTransparency = 1,
 	Font = Enum.Font.Code,
-	TextSize = 15,
+	TextSize = 13,
 	TextColor3 = Core.T.accent,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Text = "TTD::HUB",
 }, TOP)
 
 mk("TextLabel", {
-	Size = UDim2.fromOffset(90, 38),
-	Position = UDim2.new(0, 96, 0, 0),
+	Size = UDim2.fromOffset(60, TOP_H),
+	Position = UDim2.new(0, 78, 0, 0),
 	BackgroundTransparency = 1,
 	Font = Enum.Font.Code,
-	TextSize = 10,
+	TextSize = 9,
 	TextColor3 = Core.T.dim,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Text = "v" .. VERSION,
 }, TOP)
 
+-- 축소 버튼 (-)
 local minBtn = mk("TextButton", {
-	Size = UDim2.fromOffset(28, 24),
-	Position = UDim2.new(1, -68, 0.5, -12),
+	Size = UDim2.fromOffset(26, 22),
+	Position = UDim2.new(1, -60, 0.5, -11),
 	BackgroundColor3 = Core.T.panel2,
 	BorderSizePixel = 0,
-	Font = Enum.Font.Code,
+	Font = Enum.Font.GothamBold,
 	TextSize = 15,
 	TextColor3 = Core.T.text,
 	Text = "-",
+	ZIndex = 10,
 }, TOP)
-corner(minBtn, 6)
+corner(minBtn, 5)
+stroke(minBtn, Core.T.line, 1)
 
+-- 창 삭제 버튼 (×)
 local closeBtn = mk("TextButton", {
-	Size = UDim2.fromOffset(28, 24),
-	Position = UDim2.new(1, -36, 0.5, -12),
+	Size = UDim2.fromOffset(26, 22),
+	Position = UDim2.new(1, -30, 0.5, -11),
 	BackgroundColor3 = Core.T.bad,
 	BorderSizePixel = 0,
-	Font = Enum.Font.Code,
-	TextSize = 13,
-	TextColor3 = Color3.fromRGB(20, 20, 24),
-	Text = "X",
+	Font = Enum.Font.GothamBold,
+	TextSize = 14,
+	TextColor3 = Color3.fromRGB(255, 255, 255),
+	Text = "×",
+	ZIndex = 10,
 }, TOP)
-corner(closeBtn, 6)
+corner(closeBtn, 5)
 
 local SIDE = mk("Frame", {
-	Size = UDim2.fromOffset(148, WIN_H - 38 - 24),
-	Position = UDim2.fromOffset(0, 38),
+	Size = UDim2.fromOffset(SIDE_W, WIN_H - TOP_H - STATUS_H),
+	Position = UDim2.fromOffset(0, TOP_H),
 	BackgroundColor3 = Core.T.panel,
 	BorderSizePixel = 0,
 }, win)
@@ -465,40 +478,41 @@ mk("Frame", {
 }, SIDE)
 
 local searchBox = mk("TextBox", {
-	Size = UDim2.new(1, -16, 0, 24),
-	Position = UDim2.fromOffset(8, 8),
+	Size = UDim2.new(1, -12, 0, 20),
+	Position = UDim2.fromOffset(6, 6),
 	BackgroundColor3 = Core.T.panel2,
 	BorderSizePixel = 0,
 	Font = Enum.Font.Code,
-	TextSize = 11,
+	TextSize = 10,
 	TextColor3 = Core.T.text,
 	PlaceholderText = "search...",
 	PlaceholderColor3 = Core.T.dim,
 	Text = "",
 	ClearTextOnFocus = false,
 }, SIDE)
-corner(searchBox, 5)
+corner(searchBox, 4)
 
 local tabList = mk("ScrollingFrame", {
-	Size = UDim2.new(1, 0, 1, -40),
-	Position = UDim2.fromOffset(0, 40),
+	Size = UDim2.new(1, 0, 1, -32),
+	Position = UDim2.fromOffset(0, 32),
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
 	ScrollBarThickness = 2,
 	ScrollBarImageColor3 = Core.T.line,
-	CanvasSize = UDim2.new(0, 0, 0, 400),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	CanvasSize = UDim2.new(0, 0, 0, 0),
 }, SIDE)
 mk("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, tabList)
 
 local CONTENT = mk("Frame", {
-	Size = UDim2.new(1, -149, 1, -38 - 24),
-	Position = UDim2.fromOffset(149, 38),
+	Size = UDim2.new(1, -(SIDE_W + 1), 1, -(TOP_H + STATUS_H)),
+	Position = UDim2.fromOffset(SIDE_W + 1, TOP_H),
 	BackgroundTransparency = 1,
 }, win)
 
 local STATUS = mk("Frame", {
-	Size = UDim2.new(1, 0, 0, 24),
-	Position = UDim2.new(0, 0, 1, -24),
+	Size = UDim2.new(1, 0, 0, STATUS_H),
+	Position = UDim2.new(0, 0, 1, -STATUS_H),
 	BackgroundColor3 = Core.T.panel,
 	BorderSizePixel = 0,
 }, win)
@@ -510,10 +524,10 @@ mk("Frame", {
 
 local statusLbl = mk("TextLabel", {
 	Size = UDim2.new(1, -16, 1, 0),
-	Position = UDim2.fromOffset(10, 0),
+	Position = UDim2.fromOffset(8, 0),
 	BackgroundTransparency = 1,
 	Font = Enum.Font.Code,
-	TextSize = 10,
+	TextSize = 9,
 	TextColor3 = Core.T.dim,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Text = "ready",
@@ -525,7 +539,7 @@ local grip = mk("Frame", {
 	BackgroundTransparency = 1,
 }, win)
 mk("Frame", {
-	Size = UDim2.fromOffset(8, 8),
+	Size = UDim2.fromOffset(7, 7),
 	Position = UDim2.fromOffset(4, 4),
 	BackgroundColor3 = Core.T.line,
 	BorderSizePixel = 0,
@@ -552,28 +566,28 @@ local function page(name, icon)
 		Visible = false,
 	}, CONTENT)
 	mk("UIPadding", {
-		PaddingTop = UDim.new(0, 8),
-		PaddingLeft = UDim.new(0, 12),
-		PaddingRight = UDim.new(0, 12),
-		PaddingBottom = UDim.new(0, 12),
+		PaddingTop = UDim.new(0, 6),
+		PaddingLeft = UDim.new(0, 8),
+		PaddingRight = UDim.new(0, 8),
+		PaddingBottom = UDim.new(0, 10),
 	}, p)
-	mk("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, p)
+	mk("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, p)
 	UI.pages[name] = p
 
 	local tb = mk("TextButton", {
-		Size = UDim2.new(1, -8, 0, 28),
-		Position = UDim2.fromOffset(4, 0),
+		Size = UDim2.new(1, -6, 0, 24),
+		Position = UDim2.fromOffset(3, 0),
 		BackgroundColor3 = Core.T.panel,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Font = Enum.Font.Code,
-		TextSize = 11,
+		TextSize = 10,
 		TextColor3 = Core.T.dim,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = "  " .. (icon or "") .. " " .. name,
+		Text = " " .. (icon or "") .. " " .. name,
 	}, tabList)
 	tb:SetAttribute("tabName", name)
-	corner(tb, 5)
+	corner(tb, 4)
 	register(tb, name)
 	return p, tb
 end
@@ -595,12 +609,12 @@ local function selectTab(name)
 end
 
 local function section(par, title)
-	local f = mk("Frame", { Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1 }, par)
+	local f = mk("Frame", { Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1 }, par)
 	mk("TextLabel", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		Font = Enum.Font.Code,
-		TextSize = 10,
+		TextSize = 9,
 		TextColor3 = Core.T.accent2,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = "// " .. tostring(title):upper(),
@@ -610,7 +624,7 @@ end
 
 local function note(par, text)
 	return mk("TextLabel", {
-		Size = UDim2.new(1, 0, 0, 16),
+		Size = UDim2.new(1, 0, 0, 14),
 		BackgroundTransparency = 1,
 		Font = Enum.Font.Code,
 		TextSize = 9,
@@ -621,29 +635,29 @@ local function note(par, text)
 end
 
 local function toggle(par, text, key, tip)
-	local row = mk("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1 }, par)
+	local row = mk("Frame", { Size = UDim2.new(1, 0, 0, 24), BackgroundTransparency = 1 }, par)
 	register(row, text)
 	mk("TextLabel", {
-		Size = UDim2.new(1, -50, 1, 0),
+		Size = UDim2.new(1, -44, 1, 0),
 		BackgroundTransparency = 1,
 		Font = Enum.Font.Gotham,
-		TextSize = 12,
+		TextSize = 11,
 		TextColor3 = Core.T.text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = text,
 	}, row)
 	local sw = mk("Frame", {
-		Size = UDim2.fromOffset(34, 18),
-		Position = UDim2.new(1, -34, 0.5, -9),
+		Size = UDim2.fromOffset(32, 16),
+		Position = UDim2.new(1, -32, 0.5, -8),
 		BackgroundColor3 = Color3.fromRGB(40, 44, 56),
 	}, row)
-	corner(sw, 9)
+	corner(sw, 8)
 	local knob = mk("Frame", {
-		Size = UDim2.fromOffset(14, 14),
-		Position = UDim2.new(0, 2, 0.5, -7),
+		Size = UDim2.fromOffset(12, 12),
+		Position = UDim2.new(0, 2, 0.5, -6),
 		BackgroundColor3 = Color3.fromRGB(235, 238, 245),
 	}, sw)
-	corner(knob, 7)
+	corner(knob, 6)
 
 	local on = S[key] and true or false
 	local function paint()
@@ -651,7 +665,7 @@ local function toggle(par, text, key, tip)
 			BackgroundColor3 = on and Core.T.accent or Color3.fromRGB(40, 44, 56),
 		}):Play()
 		TS:Create(knob, TweenInfo.new(0.14), {
-			Position = on and UDim2.new(1, -16, 0.5, -7) or UDim2.new(0, 2, 0.5, -7),
+			Position = on and UDim2.new(1, -14, 0.5, -6) or UDim2.new(0, 2, 0.5, -6),
 		}):Play()
 	end
 
@@ -675,21 +689,31 @@ local function toggle(par, text, key, tip)
 	return row
 end
 
+local function isPointerInput(i)
+	return i.UserInputType == Enum.UserInputType.MouseButton1
+		or i.UserInputType == Enum.UserInputType.Touch
+end
+
+local function isMoveInput(i)
+	return i.UserInputType == Enum.UserInputType.MouseMovement
+		or i.UserInputType == Enum.UserInputType.Touch
+end
+
 local function slider(par, text, key, minv, maxv, step, fmt, cb)
-	local row = mk("Frame", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1 }, par)
+	local row = mk("Frame", { Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1 }, par)
 	register(row, text)
 	local lbl = mk("TextLabel", {
-		Size = UDim2.new(1, 0, 0, 16),
+		Size = UDim2.new(1, 0, 0, 14),
 		BackgroundTransparency = 1,
 		Font = Enum.Font.Gotham,
-		TextSize = 11,
+		TextSize = 10,
 		TextColor3 = Core.T.text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = text .. "   " .. fmt:format(S[key]),
 	}, row)
 	local track = mk("Frame", {
 		Size = UDim2.new(1, 0, 0, 5),
-		Position = UDim2.fromOffset(0, 22),
+		Position = UDim2.fromOffset(0, 20),
 		BackgroundColor3 = Core.T.panel2,
 		BorderSizePixel = 0,
 	}, row)
@@ -717,22 +741,24 @@ local function slider(par, text, key, minv, maxv, step, fmt, cb)
 
 	local dragSlider = false
 	local hit = mk("TextButton", {
-		Size = UDim2.new(1, 0, 0, 14),
-		Position = UDim2.fromOffset(0, 16),
+		Size = UDim2.new(1, 0, 0, 16),
+		Position = UDim2.fromOffset(0, 14),
 		BackgroundTransparency = 1,
 		Text = "",
 	}, row)
-	Core.track(hit.MouseButton1Down:Connect(function()
-		dragSlider = true
-		setFromX(UIS:GetMouseLocation().X)
+	Core.track(hit.InputBegan:Connect(function(i)
+		if isPointerInput(i) then
+			dragSlider = true
+			setFromX(i.Position.X)
+		end
 	end))
 	Core.track(UIS.InputChanged:Connect(function(i)
-		if dragSlider and i.UserInputType == Enum.UserInputType.MouseMovement then
-			setFromX(UIS:GetMouseLocation().X)
+		if dragSlider and isMoveInput(i) then
+			setFromX(i.Position.X)
 		end
 	end))
 	Core.track(UIS.InputEnded:Connect(function(i)
-		if i.UserInputType == Enum.UserInputType.MouseButton1 then
+		if isPointerInput(i) then
 			dragSlider = false
 		end
 	end))
@@ -740,46 +766,46 @@ local function slider(par, text, key, minv, maxv, step, fmt, cb)
 end
 
 local function stepper(par, text, key, step, minv, maxv, fmt)
-	local row = mk("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1 }, par)
+	local row = mk("Frame", { Size = UDim2.new(1, 0, 0, 24), BackgroundTransparency = 1 }, par)
 	register(row, text)
 	local lbl = mk("TextLabel", {
-		Size = UDim2.new(1, -100, 1, 0),
+		Size = UDim2.new(1, -64, 1, 0),
 		BackgroundTransparency = 1,
 		Font = Enum.Font.Gotham,
-		TextSize = 12,
+		TextSize = 11,
 		TextColor3 = Core.T.text,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = text .. "   " .. fmt:format(S[key]),
+		Text = text .. "  " .. fmt:format(S[key]),
 	}, row)
 	local function b(txt, x, sign)
 		local btn = mk("TextButton", {
-			Size = UDim2.fromOffset(26, 20),
-			Position = UDim2.new(1, x, 0.5, -10),
+			Size = UDim2.fromOffset(24, 18),
+			Position = UDim2.new(1, x, 0.5, -9),
 			BackgroundColor3 = Core.T.panel2,
 			BorderSizePixel = 0,
 			Font = Enum.Font.Code,
-			TextSize = 12,
+			TextSize = 11,
 			TextColor3 = Core.T.text,
 			Text = txt,
 		}, row)
-		corner(btn, 5)
+		corner(btn, 4)
 		Core.track(btn.MouseButton1Click:Connect(function()
 			S[key] = math.clamp(S[key] + sign * step, minv, maxv)
-			lbl.Text = text .. "   " .. fmt:format(S[key])
+			lbl.Text = text .. "  " .. fmt:format(S[key])
 		end))
 	end
-	b("-", -58, -1)
-	b("+", -28, 1)
+	b("-", -52, -1)
+	b("+", -24, 1)
 	return row
 end
 
 local function button(par, text, col, txtcol, cb)
 	local b = mk("TextButton", {
-		Size = UDim2.new(1, 0, 0, 24),
+		Size = UDim2.new(1, 0, 0, 22),
 		BackgroundColor3 = col,
 		BorderSizePixel = 0,
 		Font = Enum.Font.GothamBold,
-		TextSize = 11,
+		TextSize = 10,
 		TextColor3 = txtcol or Color3.fromRGB(12, 12, 16),
 		Text = text,
 	}, par)
@@ -794,31 +820,31 @@ local function button(par, text, col, txtcol, cb)
 end
 
 local function textbox(par, text, key, placeholder)
-	local row = mk("Frame", { Size = UDim2.new(1, 0, 0, 44), BackgroundTransparency = 1 }, par)
+	local row = mk("Frame", { Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1 }, par)
 	register(row, text)
 	mk("TextLabel", {
-		Size = UDim2.new(1, 0, 0, 16),
+		Size = UDim2.new(1, 0, 0, 14),
 		BackgroundTransparency = 1,
 		Font = Enum.Font.Gotham,
-		TextSize = 11,
+		TextSize = 10,
 		TextColor3 = Core.T.text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = text,
 	}, row)
 	local tb = mk("TextBox", {
-		Size = UDim2.new(1, 0, 0, 24),
-		Position = UDim2.fromOffset(0, 18),
+		Size = UDim2.new(1, 0, 0, 22),
+		Position = UDim2.fromOffset(0, 16),
 		BackgroundColor3 = Core.T.panel2,
 		BorderSizePixel = 0,
 		Font = Enum.Font.Code,
-		TextSize = 11,
+		TextSize = 10,
 		TextColor3 = Core.T.text,
 		PlaceholderText = placeholder or "",
 		PlaceholderColor3 = Core.T.dim,
 		Text = tostring(S[key] or ""),
 		ClearTextOnFocus = false,
 	}, row)
-	corner(tb, 5)
+	corner(tb, 4)
 	Core.track(tb.FocusLost:Connect(function()
 		S[key] = tb.Text
 		Core.info(text .. " -> " .. tb.Text)
@@ -828,23 +854,23 @@ end
 
 local function dropdown(par, text, key, items, cb)
 	local row = mk("Frame", {
-		Size = UDim2.new(1, 0, 0, 26),
+		Size = UDim2.new(1, 0, 0, 24),
 		BackgroundTransparency = 1,
 		ZIndex = 5,
 	}, par)
 	register(row, text)
 	mk("TextLabel", {
-		Size = UDim2.new(1, -110, 1, 0),
+		Size = UDim2.new(1, -90, 1, 0),
 		BackgroundTransparency = 1,
 		Font = Enum.Font.Gotham,
-		TextSize = 12,
+		TextSize = 11,
 		TextColor3 = Core.T.text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = text,
 	}, row)
 	local sel = mk("TextButton", {
-		Size = UDim2.fromOffset(100, 20),
-		Position = UDim2.new(1, -100, 0.5, -10),
+		Size = UDim2.fromOffset(84, 18),
+		Position = UDim2.new(1, -84, 0.5, -9),
 		BackgroundColor3 = Core.T.panel2,
 		BorderSizePixel = 0,
 		Font = Enum.Font.Code,
@@ -853,24 +879,24 @@ local function dropdown(par, text, key, items, cb)
 		Text = tostring(S[key]),
 		ZIndex = 6,
 	}, row)
-	corner(sel, 5)
+	corner(sel, 4)
 
 	local list = mk("Frame", {
-		Size = UDim2.fromOffset(100, 0),
-		Position = UDim2.new(1, -100, 1, 2),
+		Size = UDim2.fromOffset(84, 0),
+		Position = UDim2.new(1, -84, 1, 2),
 		BackgroundColor3 = Core.T.panel2,
 		BorderSizePixel = 0,
 		Visible = false,
 		ZIndex = 20,
 	}, row)
-	corner(list, 5)
+	corner(list, 4)
 	stroke(list, Core.T.line, 1)
 	mk("UIListLayout", { Padding = UDim.new(0, 1) }, list)
 
 	local open = false
 	for _, item in ipairs(items) do
 		local it = mk("TextButton", {
-			Size = UDim2.new(1, 0, 0, 18),
+			Size = UDim2.new(1, 0, 0, 17),
 			BackgroundTransparency = 1,
 			Font = Enum.Font.Code,
 			TextSize = 10,
@@ -884,8 +910,8 @@ local function dropdown(par, text, key, items, cb)
 			sel.Text = item
 			open = false
 			list.Visible = false
-			list.Size = UDim2.fromOffset(100, 0)
-			row.Size = UDim2.new(1, 0, 0, 26)
+			list.Size = UDim2.fromOffset(84, 0)
+			row.Size = UDim2.new(1, 0, 0, 24)
 			if cb then
 				pcall(cb, item)
 			end
@@ -894,28 +920,28 @@ local function dropdown(par, text, key, items, cb)
 	Core.track(sel.MouseButton1Click:Connect(function()
 		open = not open
 		list.Visible = open
-		local h = #items * 19
-		list.Size = open and UDim2.fromOffset(100, h) or UDim2.fromOffset(100, 0)
-		row.Size = open and UDim2.new(1, 0, 0, 26 + h + 4) or UDim2.new(1, 0, 0, 26)
+		local h = #items * 18
+		list.Size = open and UDim2.fromOffset(84, h) or UDim2.fromOffset(84, 0)
+		row.Size = open and UDim2.new(1, 0, 0, 24 + h + 4) or UDim2.new(1, 0, 0, 24)
 	end))
 	return row
 end
 
 local function keybind(par, text, action, defaultKey)
-	local row = mk("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1 }, par)
+	local row = mk("Frame", { Size = UDim2.new(1, 0, 0, 24), BackgroundTransparency = 1 }, par)
 	register(row, text)
 	mk("TextLabel", {
-		Size = UDim2.new(1, -110, 1, 0),
+		Size = UDim2.new(1, -90, 1, 0),
 		BackgroundTransparency = 1,
 		Font = Enum.Font.Gotham,
-		TextSize = 12,
+		TextSize = 11,
 		TextColor3 = Core.T.text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = text,
 	}, row)
 	local btn = mk("TextButton", {
-		Size = UDim2.fromOffset(100, 20),
-		Position = UDim2.new(1, -100, 0.5, -10),
+		Size = UDim2.fromOffset(84, 18),
+		Position = UDim2.new(1, -84, 0.5, -9),
 		BackgroundColor3 = Core.T.panel2,
 		BorderSizePixel = 0,
 		Font = Enum.Font.Code,
@@ -923,7 +949,7 @@ local function keybind(par, text, action, defaultKey)
 		TextColor3 = Core.T.accent,
 		Text = defaultKey or "none",
 	}, row)
-	corner(btn, 5)
+	corner(btn, 4)
 	if defaultKey and defaultKey ~= "" then
 		UI.binds[defaultKey] = action
 	end
@@ -947,13 +973,13 @@ end
 --  NOTIFICATIONS
 --==============================================================
 local NOTI = mk("Frame", {
-	Size = UDim2.fromOffset(240, 300),
-	Position = UDim2.new(1, -256, 0, 16),
+	Size = UDim2.fromOffset(200, 220),
+	Position = UDim2.new(1, -212, 0, 12),
 	BackgroundTransparency = 1,
 	ZIndex = 50,
 }, ROOT)
 mk("UIListLayout", {
-	Padding = UDim.new(0, 6),
+	Padding = UDim.new(0, 4),
 	SortOrder = Enum.SortOrder.LayoutOrder,
 	HorizontalAlignment = Enum.HorizontalAlignment.Right,
 }, NOTI)
@@ -961,28 +987,28 @@ mk("UIListLayout", {
 local function notify(text, kind)
 	local col = kind == "bad" and Core.T.bad or kind == "ok" and Core.T.ok or Core.T.accent
 	local f = mk("Frame", {
-		Size = UDim2.new(1, 0, 0, 30),
+		Size = UDim2.new(1, 0, 0, 24),
 		BackgroundColor3 = Core.T.panel,
 		BorderSizePixel = 0,
 	}, NOTI)
-	corner(f, 6)
+	corner(f, 5)
 	mk("Frame", {
-		Size = UDim2.fromOffset(3, 30),
+		Size = UDim2.fromOffset(3, 24),
 		BackgroundColor3 = col,
 		BorderSizePixel = 0,
 	}, f)
 	mk("TextLabel", {
-		Size = UDim2.new(1, -14, 1, 0),
-		Position = UDim2.fromOffset(10, 0),
+		Size = UDim2.new(1, -12, 1, 0),
+		Position = UDim2.fromOffset(8, 0),
 		BackgroundTransparency = 1,
 		Font = Enum.Font.Code,
-		TextSize = 10,
+		TextSize = 9,
 		TextColor3 = Core.T.text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextWrapped = true,
 		Text = text,
 	}, f)
-	task.delay(3.2, function()
+	task.delay(2.8, function()
 		if f and f.Parent then
 			pcall(function()
 				TS:Create(f, TweenInfo.new(0.2), { BackgroundTransparency = 1 }):Play()
@@ -1094,7 +1120,7 @@ toggle(pCbt, "ESP", "ESP", "적 하이라이트")
 dropdown(pCbt, "ESP Color", "EspColor", { "Red", "Cyan", "Green", "Purple", "White" })
 
 section(pCbt, "info")
-note(pCbt, "공격 딜레이 속성명은 게임 패치마다 달라질 수 있음.")
+note(pCbt, "공격 딜레이 속성명은 패치마다 달라질 수 있음.")
 button(pCbt, "Print Attributes", Core.T.panel2, Core.T.text, function()
 	for _, d in ipairs(WS:GetDescendants()) do
 		if d:IsA("Model") and d:FindFirstChildOfClass("Humanoid") then
@@ -1116,10 +1142,10 @@ local function setLuck(v)
 	Remotes.fire("luck", v)
 end
 
-local grid = mk("Frame", { Size = UDim2.new(1, 0, 0, 56), BackgroundTransparency = 1 }, pLuck)
+local grid = mk("Frame", { Size = UDim2.new(1, 0, 0, 48), BackgroundTransparency = 1 }, pLuck)
 local gridLayout = mk("UIGridLayout", {
-	CellSize = UDim2.new(1 / 3, -4, 0, 24),
-	CellPadding = UDim2.fromOffset(4, 4),
+	CellSize = UDim2.new(1 / 3, -3, 0, 21),
+	CellPadding = UDim2.fromOffset(3, 3),
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, grid)
 gridLayout.Name = "GridLayout"
@@ -1137,11 +1163,11 @@ for _, t in ipairs(TIERS) do
 		BackgroundColor3 = t[3],
 		BorderSizePixel = 0,
 		Font = Enum.Font.GothamBold,
-		TextSize = 11,
+		TextSize = 10,
 		TextColor3 = Color3.fromRGB(12, 12, 16),
 		Text = t[1],
 	}, grid)
-	corner(b, 5)
+	corner(b, 4)
 	Core.track(b.MouseButton1Click:Connect(function()
 		setLuck(S.Luck + t[2])
 	end))
@@ -1160,8 +1186,8 @@ toggle(pLuck, "Auto Roll", "AutoRoll", "뽑기 자동")
 slider(pLuck, "Roll Interval", "RollRate", 0.2, 3, 0.05, "%.2fs")
 
 section(pLuck, "rarity table")
-local rar = mk("Frame", { Size = UDim2.new(1, 0, 0, 136), BackgroundColor3 = Core.T.panel2 }, pLuck)
-corner(rar, 6)
+local rar = mk("Frame", { Size = UDim2.new(1, 0, 0, 122), BackgroundColor3 = Core.T.panel2 }, pLuck)
+corner(rar, 5)
 mk("UIListLayout", { Padding = UDim.new(0, 1) }, rar)
 for i, e in ipairs({
 	{ "INF", "0.001%", Color3.fromRGB(255, 90, 160) },
@@ -1172,25 +1198,25 @@ for i, e in ipairs({
 	{ "S",   "1.400%", Color3.fromRGB(90, 190, 235) },
 	{ "A+",  "3.500%", Color3.fromRGB(130, 150, 255) },
 }) do
-	local r = mk("Frame", { Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, LayoutOrder = i }, rar)
+	local r = mk("Frame", { Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1, LayoutOrder = i }, rar)
 	mk("TextLabel", {
-		Size = UDim2.fromOffset(44, 18),
+		Size = UDim2.fromOffset(40, 16),
 		BackgroundTransparency = 1,
 		Font = Enum.Font.Code,
-		TextSize = 11,
+		TextSize = 10,
 		TextColor3 = e[3],
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = "  " .. e[1],
 	}, r)
 	mk("TextLabel", {
-		Size = UDim2.new(1, -44, 1, 0),
-		Position = UDim2.fromOffset(44, 0),
+		Size = UDim2.new(1, -40, 1, 0),
+		Position = UDim2.fromOffset(40, 0),
 		BackgroundTransparency = 1,
 		Font = Enum.Font.Code,
-		TextSize = 10,
+		TextSize = 9,
 		TextColor3 = Core.T.dim,
 		TextXAlignment = Enum.TextXAlignment.Right,
-		Text = e[2] .. "   ",
+		Text = e[2] .. "  ",
 	}, r)
 end
 
@@ -1223,7 +1249,7 @@ end)
 section(pMisc, "ui")
 keybind(pMisc, "Toggle UI", "toggle_ui", "RightShift")
 dropdown(pMisc, "Accent", "Accent", { "Cyan", "Violet", "Lime", "Amber" })
-note(pMisc, "축소 시 10x10 박스 (클릭=복구, 드래그=이동)")
+note(pMisc, "- = 창 축소 / × = 창 완전 삭제")
 
 section(pMisc, "credits")
 note(pMisc, "TTD HUB v" .. VERSION .. " :: built for testing")
@@ -1233,15 +1259,15 @@ note(pMisc, "부계정 권장. 밴 리스크는 본인 책임.")
 --  CONSOLE PAGE
 --==============================================================
 local logBox = mk("ScrollingFrame", {
-	Size = UDim2.new(1, 0, 1, -34),
+	Size = UDim2.new(1, 0, 1, -28),
 	BackgroundColor3 = Core.T.panel2,
 	BorderSizePixel = 0,
 	ScrollBarThickness = 3,
 	ScrollBarImageColor3 = Core.T.line,
 	CanvasSize = UDim2.new(0, 0, 0, 0),
 }, pLog)
-corner(logBox, 6)
-mk("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, logBox)
+corner(logBox, 5)
+mk("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }, logBox)
 mk("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, logBox)
 
 local logCount = 0
@@ -1251,17 +1277,17 @@ Core.sink = function(line)
 	end
 	logCount += 1
 	mk("TextLabel", {
-		Size = UDim2.new(1, 0, 0, 13),
+		Size = UDim2.new(1, 0, 0, 12),
 		BackgroundTransparency = 1,
 		Font = Enum.Font.Code,
-		TextSize = 10,
+		TextSize = 9,
 		TextColor3 = Core.T.text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = line,
 		LayoutOrder = logCount,
 	}, logBox)
-	logBox.CanvasSize = UDim2.new(0, 0, 0, logCount * 15)
-	logBox.CanvasPosition = Vector2.new(0, math.max(0, logCount * 15 - logBox.AbsoluteSize.Y))
+	logBox.CanvasSize = UDim2.new(0, 0, 0, logCount * 14)
+	logBox.CanvasPosition = Vector2.new(0, math.max(0, logCount * 14 - logBox.AbsoluteSize.Y))
 	if logCount > 200 then
 		local first = logBox:FindFirstChildOfClass("TextLabel")
 		if first then
@@ -1270,7 +1296,7 @@ Core.sink = function(line)
 	end
 end
 
-local logBtns = mk("Frame", { Size = UDim2.new(1, 0, 0, 26), Position = UDim2.new(0, 0, 1, -30), BackgroundTransparency = 1 }, pLog)
+local logBtns = mk("Frame", { Size = UDim2.new(1, 0, 0, 22), Position = UDim2.new(0, 0, 1, -24), BackgroundTransparency = 1 }, pLog)
 mk("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }, logBtns)
 
 local cb1 = mk("TextButton", {
@@ -1282,7 +1308,7 @@ local cb1 = mk("TextButton", {
 	TextColor3 = Core.T.text,
 	Text = "clear",
 }, logBtns)
-corner(cb1, 5)
+corner(cb1, 4)
 Core.track(cb1.MouseButton1Click:Connect(function()
 	for _, c in ipairs(logBox:GetChildren()) do
 		if c:IsA("TextLabel") then
@@ -1302,7 +1328,7 @@ local cb2 = mk("TextButton", {
 	TextColor3 = Core.T.text,
 	Text = "copy",
 }, logBtns)
-corner(cb2, 5)
+corner(cb2, 4)
 Core.track(cb2.MouseButton1Click:Connect(function()
 	if setclipboard then
 		pcall(setclipboard, table.concat(Core.log, "\n"))
@@ -1352,20 +1378,20 @@ button(pCfg, "Export String", Core.T.panel2, Core.T.text, function()
 end)
 
 section(pCfg, "remote binding")
-note(pCfg, "자동 탐색이 실패하면 여기서 직접 리모트 이름을 지정하세요.")
+note(pCfg, "자동 탐색 실패 시 직접 리모트 이름 입력")
 local bindBox = mk("TextBox", {
-	Size = UDim2.new(1, 0, 0, 24),
+	Size = UDim2.new(1, 0, 0, 22),
 	BackgroundColor3 = Core.T.panel2,
 	BorderSizePixel = 0,
 	Font = Enum.Font.Code,
 	TextSize = 10,
 	TextColor3 = Core.T.text,
-	PlaceholderText = "key=RemoteName  (예: place=PlaceUnit)",
+	PlaceholderText = "key=RemoteName (예: place=PlaceUnit)",
 	PlaceholderColor3 = Core.T.dim,
 	Text = "",
 	ClearTextOnFocus = false,
 }, pCfg)
-corner(bindBox, 5)
+corner(bindBox, 4)
 button(pCfg, "Apply Binding", Core.T.panel2, Core.T.text, function()
 	local k, v = bindBox.Text:match("^%s*(%w+)%s*=%s*(.+)$")
 	if not k then
@@ -1376,14 +1402,16 @@ button(pCfg, "Apply Binding", Core.T.panel2, Core.T.text, function()
 end)
 
 section(pCfg, "danger")
-button(pCfg, "Full Unload", Core.T.bad, nil, function()
+button(pCfg, "Full Unload (창 삭제)", Core.T.bad, Color3.fromRGB(255, 255, 255), function()
 	if getgenv and getgenv().__TTDHUB then
 		getgenv().__TTDHUB.destroy()
+	else
+		pcall(function() ROOT:Destroy() end)
 	end
 end)
 
 --==============================================================
---  WINDOW CHROME (10x10 축소 & 창 이동)
+--  WINDOW CHROME (- 축소, × 창 삭제, 터치/마우스 이동)
 --==============================================================
 local minimized = false
 local function setMin(v)
@@ -1397,10 +1425,10 @@ local function setMin(v)
 	miniHit.Visible = v
 
 	if v then
-		winCorner.CornerRadius = UDim.new(0, 2)
+		winCorner.CornerRadius = UDim.new(0, 6)
 		win.Size = UDim2.fromOffset(MINI_SIZE, MINI_SIZE)
 	else
-		winCorner.CornerRadius = UDim.new(0, 12)
+		winCorner.CornerRadius = UDim.new(0, 10)
 		win.Size = UDim2.fromOffset(WIN_W, WIN_H)
 		for _, p in pairs(UI.pages) do
 			p.Visible = (p == UI.pages[UI.active])
@@ -1408,8 +1436,18 @@ local function setMin(v)
 	end
 end
 
+-- '-' 버튼 클릭 시 축소
 Core.track(minBtn.MouseButton1Click:Connect(function()
-	setMin(not minimized)
+	setMin(true)
+end))
+
+-- '×' 버튼 클릭 시 창 완전 삭제
+Core.track(closeBtn.MouseButton1Click:Connect(function()
+	if getgenv and getgenv().__TTDHUB then
+		getgenv().__TTDHUB.destroy()
+	else
+		pcall(function() ROOT:Destroy() end)
+	end
 end))
 
 local drag, dStart, sStart, movedDist = false, nil, nil, 0
@@ -1423,32 +1461,32 @@ local function beginDrag(input)
 end
 
 Core.track(TOP.InputBegan:Connect(function(i)
-	if i.UserInputType == Enum.UserInputType.MouseButton1 and not minimized then
+	if isPointerInput(i) and not minimized then
 		beginDrag(i)
 	end
 end))
 
 Core.track(miniHit.InputBegan:Connect(function(i)
-	if i.UserInputType == Enum.UserInputType.MouseButton1 and minimized then
+	if isPointerInput(i) and minimized then
 		beginDrag(i)
 	end
 end))
 
 Core.track(miniHit.InputEnded:Connect(function(i)
-	if i.UserInputType == Enum.UserInputType.MouseButton1 and minimized and movedDist < 4 then
+	if isPointerInput(i) and minimized and movedDist < 8 then
 		setMin(false)
 	end
 end))
 
 Core.track(grip.InputBegan:Connect(function(i)
-	if i.UserInputType == Enum.UserInputType.MouseButton1 and not minimized then
+	if isPointerInput(i) and not minimized then
 		resizing = true
 		rStart = i.Position
 	end
 end))
 
 Core.track(UIS.InputChanged:Connect(function(i)
-	if i.UserInputType ~= Enum.UserInputType.MouseMovement then
+	if not isMoveInput(i) then
 		return
 	end
 	if drag and dStart then
@@ -1463,23 +1501,17 @@ Core.track(UIS.InputChanged:Connect(function(i)
 	end
 	if resizing and rStart and not minimized then
 		local delta = i.Position - rStart
-		WIN_W = math.clamp(win.AbsoluteSize.X + delta.X, 520, 1100)
-		WIN_H = math.clamp(win.AbsoluteSize.Y + delta.Y, 300, 800)
+		WIN_W = math.clamp(win.AbsoluteSize.X + delta.X, 340, 900)
+		WIN_H = math.clamp(win.AbsoluteSize.Y + delta.Y, 220, 650)
 		win.Size = UDim2.fromOffset(WIN_W, WIN_H)
 		rStart = i.Position
 	end
 end))
 
 Core.track(UIS.InputEnded:Connect(function(i)
-	if i.UserInputType == Enum.UserInputType.MouseButton1 then
+	if isPointerInput(i) then
 		drag = false
 		resizing = false
-	end
-end))
-
-Core.track(closeBtn.MouseButton1Click:Connect(function()
-	if getgenv and getgenv().__TTDHUB then
-		getgenv().__TTDHUB.destroy()
 	end
 end))
 
@@ -1744,8 +1776,8 @@ task.spawn(function()
 			rc += 1
 		end
 		statusLbl.Text = string.format(
-			"fps %d  |  ping %sms  |  remotes %d  |  up %ds  |  placed %d  |  rolls %d",
-			fps, ping, rc, math.floor(uptime), Counters.placed, Counters.rolls
+			"fps %d | ping %sms | rem %d | up %ds",
+			fps, ping, rc, math.floor(uptime)
 		)
 		task.wait(1)
 	end

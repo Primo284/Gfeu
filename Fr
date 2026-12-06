@@ -1,7 +1,7 @@
 --==============================================================
---   TTD HUB  ::  v2.0.3  "OVERDRIVE" (Mobile Compact & Touch Fix)
+--   TTD HUB  ::  v2.0.4  "OVERDRIVE" (Unified Mobile & Shrink Fix)
 --==============================================================
-local VERSION = "2.0.3"
+local VERSION = "2.0.4"
 if getgenv and getgenv().__TTDHUB then
 	pcall(getgenv().__TTDHUB.destroy)
 end
@@ -319,7 +319,7 @@ local function unitList()
 end
 
 --==============================================================
---  GUI FRAMEWORK (모바일 컴팩트 사이즈)
+--  GUI FRAMEWORK
 --==============================================================
 local UI = {}
 UI.rows = {}
@@ -360,12 +360,11 @@ ROOT.DisplayOrder = 999
 ROOT.Enabled = true
 ROOT.Parent = GUI_PARENT
 
--- 모바일에서도 상단 바와 버튼이 모두 들어오는 컴팩트 크기
 local WIN_W, WIN_H = 420, 270
 local SIDE_W = 112
 local TOP_H = 30
 local STATUS_H = 20
-local MINI_SIZE = 28
+local MINI_SIZE = 32
 
 local win = mk("Frame", {
 	Size = UDim2.fromOffset(WIN_W, WIN_H),
@@ -383,13 +382,13 @@ local function setWindowVisible(vis)
 	win.Visible = S.Visible
 end
 
--- 축소(-) 상태일 때 보이는 미니 복구/이동 버튼
+-- 축소 상태(-) 미니 버튼: 누르면 복구, 드래그하면 이동
 local miniHit = mk("TextButton", {
 	Size = UDim2.fromScale(1, 1),
 	Position = UDim2.fromOffset(0, 0),
 	BackgroundColor3 = Core.T.panel,
 	BorderSizePixel = 0,
-	Font = Enum.Font.Code,
+	Font = Enum.Font.GothamBold,
 	TextSize = 15,
 	TextColor3 = Core.T.accent,
 	Text = "+",
@@ -397,6 +396,7 @@ local miniHit = mk("TextButton", {
 	Visible = false,
 	ZIndex = 30,
 }, win)
+corner(miniHit, 8)
 stroke(miniHit, Core.T.accent, 1.5)
 
 local TOP = mk("Frame", {
@@ -434,7 +434,6 @@ mk("TextLabel", {
 	Text = "v" .. VERSION,
 }, TOP)
 
--- 축소 버튼 (-)
 local minBtn = mk("TextButton", {
 	Size = UDim2.fromOffset(26, 22),
 	Position = UDim2.new(1, -60, 0.5, -11),
@@ -449,7 +448,6 @@ local minBtn = mk("TextButton", {
 corner(minBtn, 5)
 stroke(minBtn, Core.T.line, 1)
 
--- 창 삭제 버튼 (×)
 local closeBtn = mk("TextButton", {
 	Size = UDim2.fromOffset(26, 22),
 	Position = UDim2.new(1, -30, 0.5, -11),
@@ -1249,7 +1247,7 @@ end)
 section(pMisc, "ui")
 keybind(pMisc, "Toggle UI", "toggle_ui", "RightShift")
 dropdown(pMisc, "Accent", "Accent", { "Cyan", "Violet", "Lime", "Amber" })
-note(pMisc, "- = 창 축소 / × = 창 완전 삭제")
+note(pMisc, "- = 축소 / + 탭 = 복구 / × = 창 삭제")
 
 section(pMisc, "credits")
 note(pMisc, "TTD HUB v" .. VERSION .. " :: built for testing")
@@ -1411,7 +1409,7 @@ button(pCfg, "Full Unload (창 삭제)", Core.T.bad, Color3.fromRGB(255, 255, 25
 end)
 
 --==============================================================
---  WINDOW CHROME (- 축소, × 창 삭제, 터치/마우스 이동)
+--  WINDOW CHROME (- 축소, 복구, × 창 삭제, 이동)
 --==============================================================
 local minimized = false
 local function setMin(v)
@@ -1425,7 +1423,7 @@ local function setMin(v)
 	miniHit.Visible = v
 
 	if v then
-		winCorner.CornerRadius = UDim.new(0, 6)
+		winCorner.CornerRadius = UDim.new(0, 8)
 		win.Size = UDim2.fromOffset(MINI_SIZE, MINI_SIZE)
 	else
 		winCorner.CornerRadius = UDim.new(0, 10)
@@ -1436,12 +1434,10 @@ local function setMin(v)
 	end
 end
 
--- '-' 버튼 클릭 시 축소
 Core.track(minBtn.MouseButton1Click:Connect(function()
 	setMin(true)
 end))
 
--- '×' 버튼 클릭 시 창 완전 삭제
 Core.track(closeBtn.MouseButton1Click:Connect(function()
 	if getgenv and getgenv().__TTDHUB then
 		getgenv().__TTDHUB.destroy()
@@ -1472,8 +1468,14 @@ Core.track(miniHit.InputBegan:Connect(function(i)
 	end
 end))
 
-Core.track(miniHit.InputEnded:Connect(function(i)
-	if isPointerInput(i) and minimized and movedDist < 8 then
+Core.track(miniHit.MouseButton1Click:Connect(function()
+	if minimized and movedDist < 12 then
+		setMin(false)
+	end
+end))
+
+Core.track(miniHit.Activated:Connect(function()
+	if minimized and movedDist < 12 then
 		setMin(false)
 	end
 end))

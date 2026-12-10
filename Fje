@@ -1,2303 +1,2155 @@
---!strict
--- 알 자동화 및 이동 엔진 v3.7.2 (단일 탭 경량판 — 창 표시/배치 안정화)
-
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
-local PathfindingService = game:GetService("PathfindingService")
-local TeleportService = game:GetService("TeleportService")
-local HttpService = game:GetService("HttpService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Lighting = game:GetService("Lighting")
-local StarterGui = game:GetService("StarterGui")
-local VirtualUser = game:GetService("VirtualUser")
-local SoundService = game:GetService("SoundService")
-local Workspace = game:GetService("Workspace")
-local CoreGui = game:GetService("CoreGui")
-
-local localPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
-local playerGui = localPlayer:WaitForChild("PlayerGui") :: PlayerGui
-
-local previous = (_G :: any).__EggEngineKR
-if previous and typeof(previous) == "table" and typeof(previous.Destroy) == "function" then
-	pcall(previous.Destroy)
-end
-
-local ACCENT = Color3.fromRGB(88, 148, 235)
-local ACCENT_DIM = Color3.fromRGB(52, 90, 168)
-
--- ============================================================================
--- 1. 타입 / 기본값
--- ============================================================================
-
-export type TargetMode = "HighestScore" | "Nearest" | "RarityFilter"
-export type MovementMode = "Pathfind" | "MoveTo" | "SmoothTween" | "Instant"
-export type EngineState = "Idle" | "Stealing" | "Returning" | "Farming" | "Fleeing" | "Paused"
-
-export type SuiteConfig = {
-	AutoSteal: boolean, AutoCarryReturn: boolean, AutoHatch: boolean, AutoUpgrade: boolean,
-	AutoSell: boolean, AutoPlace: boolean, AutoRebirth: boolean, TurboPrompt: boolean,
-	AutoEvade: boolean, AutoLookTarget: boolean, ThreatHud: boolean, Noclip: boolean,
-	InfiniteJump: boolean, AutoJump: boolean, AntiAfk: boolean, AntiCatch: boolean,
-	AntiCatchSpeed: number, GodMode: boolean, FlyEnabled: boolean, FlySpeed: number,
-	InstantSteal: boolean, TeleportSteps: number, NightPause: boolean, HealthPause: boolean,
-	HealthThreshold: number, RareStop: boolean, NotifyRare: boolean, AlertSound: boolean,
-	FallGuard: boolean, FallThreshold: number, ProximityGuard: boolean, ProximityRadius: number,
-	AutoServerHop: boolean, HopAfter: number, ZoneCycle: boolean, ZoneCycleAfter: number,
-	HipHeightEnabled: boolean, HipHeight: number, CustomStatsEnabled: boolean, WalkSpeed: number,
-	JumpPower: number, TweenSpeed: number, StealRange: number, ReturnRadius: number,
-	TargetMode: TargetMode, MovementMode: MovementMode, RarityFilter: string, MutationFilter: string,
-	EggContainerName: string, BaseCenter: Vector3,
-	HatchKeywords: { string }, UpgradeKeywords: { string }, SellKeywords: { string },
-	PlaceKeywords: { string }, RebirthKeywords: { string }, Blacklist: { string },
-	EggEsp: boolean, PlayerEsp: boolean, TracerEsp: boolean, TracerLimit: number,
-	LoopInterval: number, EspRefreshInterval: number, Keybind: string,
-	GuiScale: number, GuiOpacity: number, DragLocked: boolean,
-	DisplayAmount: number, RobloxPlus: boolean, PlusPromo: boolean, OverheadTag: boolean, AdminTag: boolean,
+--===========================================================================
+--  포세이큰 메가 허브 [베니스] v5.3  —  올킬/신모드/터치텔포/모바일 대응
+--  ≡ = 창 토글 / 제목줄 드래그 = 자유 이동 / — = 38px 축소 / × = 완전 삭제
+--===========================================================================
+local 허브 = {
+    이름 = "포세이큰 메가 허브",
+    버전 = "v5.3",
+    연결 = {},
+    해제 = {},
+    위젯 = {},
+    esp = {},
+    발전기esp = {},
+    탈출구esp = {},
+    아이템esp = {},
+    소리esp = {},
+    재화 = {},
+    끄는중 = false,
+    접힘 = false,
+    키대기 = nil,
+    저장파일 = "베니스_포세이큰_설정.json",
+    설정 = {
+        -- 시각
+        esp = false, 발전기esp = false, 탈출구esp = false, 아이템esp = false,
+        소리esp = false, 풀브라이트 = false, 엑스레이 = false, 프리캠 = false,
+        역할뷰어 = false, 위험경보 = false, 추적화살표 = false, 발전기진행도 = false,
+        fov = 70, 줌거리 = 128, fps부스트 = false,
+        -- 이동
+        속도 = false, 속도값 = 45, 무한점프 = false, 플라이 = false,
+        노클립 = false, 오토닷지 = false, 플링 = false, 스턴해제 = false,
+        터치텔포 = false, 텔포거리 = 60,
+        -- 생존자
+        스태미나 = false, 자동수리 = false, 자동방어 = false, 자동탈출 = false,
+        자동상호작용 = false, 디버프무효 = false, 준무적 = false, 무낙하뎀 = false,
+        자동회복 = false, 신모드 = false,
+        -- 킬러
+        히트오라 = false, 오라사거리 = 16, 에임어시스트 = false,
+        히트박스 = false, 히트박스크기 = 6, 스킬연사 = false,
+        -- 올킬
+        올킬자동 = false, 올킬간격 = 5, 올킬리모트 = true, 올킬체력 = true,
+        올킬텔포 = false, 올킬도구 = true,
+        -- 스킨
+        스킨자동 = false, 스킨이름 = "", 스니퍼 = false,
+        -- 머니
+        통화동결 = false, 자동구매 = false, 리모트연사 = false,
+        동결값 = 999999, 리모트이름 = "", 리모트인자 = "",
+        -- 서버
+        afk방지 = false, 애니캔슬 = false, 리모트스팸 = false,
+        크래셔 = false, 페이크렉 = false, 트랩무력화 = false,
+        자동재입장 = false, 자동채팅 = false, 채팅스팸 = false,
+        채팅내용 = "gg",
+        -- 키
+        방어키 = Enum.KeyCode.F, 상호작용키 = Enum.KeyCode.E,
+    },
 }
 
-export type ScannedEgg = {
-	Instance: Instance, Part: BasePart, Name: string, Rarity: string,
-	Mutation: string, Score: number, Distance: number, Key: string,
+local 플레이어   = game:GetService("Players")
+local 복제저장소 = game:GetService("ReplicatedStorage")
+local 렌더       = game:GetService("RunService")
+local 입력       = game:GetService("UserInputService")
+local 가상입력   = game:GetService("VirtualInputManager")
+local 가상유저   = game:GetService("VirtualUser")
+local 조명       = game:GetService("Lighting")
+local 코어GUI    = game:GetService("CoreGui")
+local 텔레포트   = game:GetService("TeleportService")
+local http       = game:GetService("HttpService")
+local 통계       = game:GetService("Stats")
+local 트윈       = game:GetService("TweenService")
+local 월드       = workspace
+local 나         = 플레이어.LocalPlayer
+
+local function 연결객체(c) table.insert(허브.연결, c) return c end
+local function 해제등록(f) table.insert(허브.해제, f) end
+
+---------------------------------------------------------------------------
+-- 유틸
+---------------------------------------------------------------------------
+local function 루트() local c = 나 and 나.Character return c and c:FindFirstChild("HumanoidRootPart") end
+local function 휴먼() local c = 나 and 나.Character return c and c:FindFirstChildOfClass("Humanoid") end
+
+local function 키입력(k, d)
+    pcall(function()
+        가상입력:SendKeyEvent(true, k, false, game)
+        task.wait(d or 0.1)
+        가상입력:SendKeyEvent(false, k, false, game)
+    end)
+end
+
+local function 킬러인가(p)
+    local ch = p and p.Character
+    if not ch then return false end
+    if ch:GetAttribute("Killer") or ch:FindFirstChild("Killer") then return true end
+    for _, v in ipairs({ "Role", "Team", "Class", "Type" }) do
+        local a = p:GetAttribute(v) or ch:GetAttribute(v)
+        if type(a) == "string" and a:lower():find("kill") then return true end
+    end
+    if p.Team and p.Team.Name:lower():find("kill") then return true end
+    return false
+end
+
+local function 킬러찾기()
+    for _, p in ipairs(플레이어:GetPlayers()) do
+        if p ~= 나 and 킬러인가(p) then return p end
+    end
+end
+
+local function 근처탐색(이름, 최대)
+    local r = 루트() if not r then return nil end
+    local 최적, 최단 = nil, 최대 or math.huge
+    for _, d in ipairs(월드:GetDescendants()) do
+        if d:IsA("BasePart") and d.Name:lower():find(이름) then
+            local x = (d.Position - r.Position).Magnitude
+            if x < 최단 then 최적, 최단 = d, x end
+        end
+    end
+    return 최적
+end
+
+local function 리모트찾기(이름)
+    if not 이름 or 이름 == "" then return nil end
+    for _, d in ipairs(복제저장소:GetDescendants()) do
+        if (d:IsA("RemoteEvent") or d:IsA("RemoteFunction")) and d.Name:lower():find(이름:lower()) then
+            return d
+        end
+    end
+end
+
+local function 인자해석(s)
+    local 결과 = {}
+    for 토큰 in string.gmatch(s or "", "[^,]+") do
+        토큰 = 토큰:gsub("^%s*(.-)%s*$", "%1")
+        if 토큰 == "true" then table.insert(결과, true)
+        elseif 토큰 == "false" then table.insert(결과, false)
+        elseif tonumber(토큰) then table.insert(결과, tonumber(토큰))
+        else table.insert(결과, (토큰:gsub('^"', ""):gsub('"$', ""))) end
+    end
+    return 결과
+end
+
+local function 정리(t)
+    for _, o in pairs(t) do pcall(function() o:Destroy() end) end
+    table.clear(t)
+end
+
+---------------------------------------------------------------------------
+-- 설정 저장 / 복원
+---------------------------------------------------------------------------
+local function 설정저장()
+    if not writefile then return end
+    local 저장 = {}
+    for k, v in pairs(허브.설정) do
+        if type(v) == "EnumItem" then 저장[k] = v.Name
+        elseif type(v) ~= "table" then 저장[k] = v end
+    end
+    pcall(function()
+        writefile(허브.저장파일, http:JSONEncode(저장))
+    end)
+end
+
+local function 설정복원()
+    if not (isfile and readfile) then return end
+    local ok, 데이터 = pcall(function()
+        if isfile(허브.저장파일) then return readfile(허브.저장파일) end
+    end)
+    if not ok or not 데이터 then return end
+    local ok2, 표 = pcall(function() return http:JSONDecode(데이터) end)
+    if not ok2 or type(표) ~= "table" then return end
+    for k, v in pairs(표) do
+        local 기존 = 허브.설정[k]
+        if 기존 == nil then continue end
+        if type(기존) == "EnumItem" then
+            local ok3, 키 = pcall(function() return Enum.KeyCode[v] end)
+            if ok3 and 키 then 허브.설정[k] = 키 end
+        elseif type(기존) == type(v) then
+            허브.설정[k] = v
+        end
+    end
+end
+
+pcall(설정복원)
+
+---------------------------------------------------------------------------
+-- GUI 뼈대 (모바일 안전 부모 지정)
+---------------------------------------------------------------------------
+local playerGui = 나:WaitForChild("PlayerGui")
+
+pcall(function()
+    local old1 = 코어GUI:FindFirstChild("베니스_메가_v5")
+    if old1 then old1:Destroy() end
+    local old2 = playerGui:FindFirstChild("베니스_메가_v5")
+    if old2 then old2:Destroy() end
+end)
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "베니스_메가_v5"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 2147483647
+gui.Enabled = true
+
+local 부모설정됨 = false
+if gethui then
+    pcall(function()
+        gui.Parent = gethui()
+        부모설정됨 = true
+    end)
+end
+if not 부모설정됨 then
+    pcall(function()
+        gui.Parent = 코어GUI
+        부모설정됨 = true
+    end)
+end
+if not 부모설정됨 then
+    gui.Parent = playerGui
+end
+
+local 본체 = Instance.new("Frame")
+본체.Name = "창"
+본체.Size = UDim2.fromOffset(276, 540)
+본체.Position = UDim2.fromOffset(24, 60)
+본체.BackgroundColor3 = Color3.fromRGB(15, 15, 19)
+본체.BorderSizePixel = 0
+본체.ClipsDescendants = true
+본체.Active = true
+본체.Visible = true
+본체.ZIndex = 10
+본체.Parent = gui
+Instance.new("UICorner", 본체).CornerRadius = UDim.new(0, 9)
+
+local 테두리 = Instance.new("UIStroke")
+테두리.Color = Color3.fromRGB(58, 52, 110)
+테두리.Thickness = 1
+테두리.Transparency = 0.35
+테두리.Parent = 본체
+
+local 상단 = Instance.new("Frame")
+상단.Size = UDim2.new(1, 0, 0, 26)
+상단.BackgroundColor3 = Color3.fromRGB(24, 24, 31)
+상단.BorderSizePixel = 0
+상단.ZIndex = 12
+상단.Parent = 본체
+
+local 상단모서리 = Instance.new("UICorner")
+상단모서리.CornerRadius = UDim.new(0, 9)
+상단모서리.Parent = 상단
+
+local 제목 = Instance.new("TextLabel")
+제목.Size = UDim2.new(1, -84, 1, 0)
+제목.Position = UDim2.fromOffset(10, 0)
+제목.BackgroundTransparency = 1
+제목.Text = 허브.이름 .. "  " .. 허브.버전
+제목.TextColor3 = Color3.fromRGB(232, 232, 240)
+제목.Font = Enum.Font.GothamBold
+제목.TextSize = 11
+제목.TextXAlignment = Enum.TextXAlignment.Left
+제목.ZIndex = 13
+제목.Parent = 상단
+
+local 역할표시 = Instance.new("TextLabel")
+역할표시.Size = UDim2.fromOffset(150, 14)
+역할표시.Position = UDim2.fromOffset(10, 25)
+역할표시.BackgroundTransparency = 1
+역할표시.Text = "역할: 판별중"
+역할표시.TextColor3 = Color3.fromRGB(140, 140, 152)
+역할표시.Font = Enum.Font.Gotham
+역할표시.TextSize = 10
+역할표시.TextXAlignment = Enum.TextXAlignment.Left
+역할표시.ZIndex = 12
+역할표시.Parent = 본체
+
+local function 상단버튼(글자, x, 색)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.fromOffset(22, 18)
+    b.Position = UDim2.new(1, x, 0, 4)
+    b.BackgroundColor3 = 색
+    b.Text = 글자
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 12
+    b.TextColor3 = Color3.fromRGB(230, 230, 236)
+    b.AutoButtonColor = false
+    b.ZIndex = 14
+    b.Parent = 상단
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
+    return b
+end
+
+local 닫기버튼 = 상단버튼("×", -26, Color3.fromRGB(96, 40, 40))
+local 접기버튼 = 상단버튼("—", -50, Color3.fromRGB(44, 44, 54))
+
+-- 탭
+local 탭들 = {}
+local 탭이름 = { "시각", "이동", "생존자", "킬러", "머니", "서버", "도구" }
+
+local 탭바 = Instance.new("Frame")
+탭바.Size = UDim2.new(1, -20, 0, 22)
+탭바.Position = UDim2.fromOffset(10, 43)
+탭바.BackgroundTransparency = 1
+탭바.ZIndex = 12
+탭바.Parent = 본체
+local 탭정렬 = Instance.new("UIListLayout", 탭바)
+탭정렬.FillDirection = Enum.FillDirection.Horizontal
+탭정렬.Padding = UDim.new(0, 2)
+
+local 검색 = Instance.new("TextBox")
+검색.Size = UDim2.new(1, -20, 0, 22)
+검색.Position = UDim2.fromOffset(10, 69)
+검색.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+검색.TextColor3 = Color3.fromRGB(200, 210, 230)
+검색.PlaceholderText = "기능 검색..."
+검색.PlaceholderColor3 = Color3.fromRGB(100, 100, 112)
+검색.Font = Enum.Font.Gotham
+검색.TextSize = 10
+검색.Text = ""
+검색.ClearTextOnFocus = false
+검색.ZIndex = 12
+검색.Parent = 본체
+Instance.new("UICorner", 검색).CornerRadius = UDim.new(0, 5)
+
+local 페이지보관 = Instance.new("Frame")
+페이지보관.Size = UDim2.new(1, -20, 1, -122)
+페이지보관.Position = UDim2.fromOffset(10, 95)
+페이지보관.BackgroundTransparency = 1
+페이지보관.ZIndex = 12
+페이지보관.Parent = 본체
+
+local 상태바 = Instance.new("TextLabel")
+상태바.Size = UDim2.new(1, -20, 0, 18)
+상태바.Position = UDim2.new(0, 10, 1, -22)
+상태바.BackgroundTransparency = 1
+상태바.Text = "대기"
+상태바.TextColor3 = Color3.fromRGB(110, 110, 122)
+상태바.Font = Enum.Font.Code
+상태바.TextSize = 9
+상태바.TextXAlignment = Enum.TextXAlignment.Left
+상태바.ZIndex = 12
+상태바.Parent = 본체
+
+local 크기조절 = Instance.new("TextButton")
+크기조절.Size = UDim2.fromOffset(14, 14)
+크기조절.Position = UDim2.new(1, -16, 1, -16)
+크기조절.BackgroundTransparency = 1
+크기조절.Text = "◢"
+크기조절.TextColor3 = Color3.fromRGB(120, 120, 135)
+크기조절.Font = Enum.Font.GothamBold
+크기조절.TextSize = 10
+크기조절.ZIndex = 14
+크기조절.Parent = 본체
+
+local function 페이지생성()
+    local s = Instance.new("ScrollingFrame")
+    s.Size = UDim2.fromScale(1, 1)
+    s.BackgroundTransparency = 1
+    s.BorderSizePixel = 0
+    s.ScrollBarThickness = 3
+    s.ScrollBarImageColor3 = Color3.fromRGB(70, 70, 90)
+    s.CanvasSize = UDim2.new()
+    s.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    s.Visible = false
+    s.ZIndex = 12
+    s.Parent = 페이지보관
+    local l = Instance.new("UIListLayout", s)
+    l.Padding = UDim.new(0, 4)
+    return s
+end
+
+local function 탭전환(번호)
+    for i, t in ipairs(탭들) do
+        t.페이지.Visible = (i == 번호)
+        t.버튼.BackgroundColor3 = (i == 번호) and Color3.fromRGB(58, 52, 110) or Color3.fromRGB(30, 30, 38)
+        t.버튼.TextColor3 = (i == 번호) and Color3.fromRGB(220, 215, 255) or Color3.fromRGB(185, 185, 196)
+    end
+    허브.현재탭 = 번호
+end
+
+for i, n in ipairs(탭이름) do
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1 / #탭이름, -2, 1, 0)
+    b.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+    b.TextColor3 = Color3.fromRGB(185, 185, 196)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 10
+    b.Text = n
+    b.AutoButtonColor = false
+    b.ZIndex = 13
+    b.Parent = 탭바
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 5)
+    local pg = 페이지생성()
+    탭들[i] = { 버튼 = b, 페이지 = pg }
+    b.MouseButton1Click:Connect(function() 탭전환(i) end)
+end
+탭전환(1)
+
+---------------------------------------------------------------------------
+-- 알림
+---------------------------------------------------------------------------
+local 알림보관 = Instance.new("Frame")
+알림보관.Size = UDim2.new(0, 300, 0, 200)
+알림보관.Position = UDim2.new(0.5, -150, 0, 44)
+알림보관.BackgroundTransparency = 1
+알림보관.ZIndex = 50
+알림보관.Parent = gui
+local 알림정렬 = Instance.new("UIListLayout", 알림보관)
+알림정렬.Padding = UDim.new(0, 4)
+알림정렬.HorizontalAlignment = Enum.HorizontalAlignment.Center
+
+local function 알림(글자, 색)
+    local f = Instance.new("Frame")
+    f.Size = UDim2.new(1, 0, 0, 26)
+    f.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
+    f.BackgroundTransparency = 0.05
+    f.Parent = 알림보관
+    Instance.new("UICorner", f).CornerRadius = UDim.new(0, 6)
+    local s = Instance.new("UIStroke")
+    s.Color = 색 or Color3.fromRGB(90, 90, 120)
+    s.Transparency = 0.2
+    s.Parent = f
+    local t = Instance.new("TextLabel")
+    t.Size = UDim2.fromScale(1, 1)
+    t.BackgroundTransparency = 1
+    t.Text = 글자
+    t.TextColor3 = 색 or Color3.fromRGB(220, 220, 230)
+    t.Font = Enum.Font.GothamBold
+    t.TextSize = 10
+    t.Parent = f
+    task.delay(2.2, function()
+        pcall(function()
+            트윈:Create(f, TweenInfo.new(0.35), { BackgroundTransparency = 1 }):Play()
+            트윈:Create(t, TweenInfo.new(0.35), { TextTransparency = 1 }):Play()
+            트윈:Create(s, TweenInfo.new(0.35), { Transparency = 1 }):Play()
+            task.wait(0.4)
+            f:Destroy()
+        end)
+    end)
+end
+
+---------------------------------------------------------------------------
+-- 위험 경보 / 화살표
+---------------------------------------------------------------------------
+local 경보gui = Instance.new("ScreenGui")
+경보gui.Name = "베니스_경보"
+경보gui.ResetOnSpawn = false
+경보gui.IgnoreGuiInset = true
+경보gui.DisplayOrder = 2147483640
+경보gui.Parent = gui.Parent
+
+local 경보테두리 = Instance.new("Frame")
+경보테두리.Size = UDim2.fromScale(1, 1)
+경보테두리.BackgroundColor3 = Color3.fromRGB(255, 40, 40)
+경보테두리.BackgroundTransparency = 0.88
+경보테두리.BorderSizePixel = 0
+경보테두리.Visible = false
+경보테두리.Parent = 경보gui
+
+local 경보글자 = Instance.new("TextLabel")
+경보글자.Size = UDim2.fromOffset(240, 44)
+경보글자.Position = UDim2.new(0.5, -120, 0, 96)
+경보글자.BackgroundTransparency = 1
+경보글자.Font = Enum.Font.GothamBold
+경보글자.TextSize = 22
+경보글자.TextColor3 = Color3.fromRGB(255, 82, 82)
+경보글자.TextStrokeTransparency = 0.2
+경보글자.Text = ""
+경보글자.Parent = 경보gui
+
+local 화살표 = Instance.new("TextLabel")
+화살표.Size = UDim2.fromOffset(60, 60)
+화살표.BackgroundTransparency = 1
+화살표.Font = Enum.Font.GothamBold
+화살표.TextSize = 44
+화살표.TextColor3 = Color3.fromRGB(255, 72, 72)
+화살표.TextStrokeTransparency = 0.3
+화살표.Text = "▲"
+화살표.Visible = false
+화살표.Parent = 경보gui
+
+---------------------------------------------------------------------------
+-- ESP
+---------------------------------------------------------------------------
+local function esp추가(p)
+    if p == 나 or 허브.esp[p] then return end
+    task.spawn(function()
+        local ch = p.Character or p.CharacterAdded:Wait()
+        if not ch or not p.Parent then return end
+        local hl = Instance.new("Highlight")
+        hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+        hl.FillTransparency = 0.72
+        hl.OutlineTransparency = 0
+        hl.Adornee = ch
+        hl.Parent = ch
+
+        local bb = Instance.new("BillboardGui")
+        bb.Size = UDim2.fromOffset(160, 34)
+        bb.StudsOffset = Vector3.new(0, 3.4, 0)
+        bb.AlwaysOnTop = true
+        bb.Adornee = ch
+        bb.Parent = ch
+
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.fromScale(1, 1)
+        lbl.BackgroundTransparency = 1
+        lbl.Font = Enum.Font.GothamBold
+        lbl.TextSize = 11
+        lbl.TextStrokeTransparency = 0.3
+        lbl.Text = p.Name
+        lbl.Parent = bb
+
+        허브.esp[p] = { hl = hl, bb = bb, lbl = lbl }
+        p.CharacterRemoving:Connect(function()
+            if 허브.esp[p] then
+                pcall(function() 허브.esp[p].hl:Destroy() end)
+                pcall(function() 허브.esp[p].bb:Destroy() end)
+                허브.esp[p] = nil
+            end
+        end)
+    end)
+end
+
+local function 부품표시(부품, 색, 이름, 목록)
+    if 목록[부품] then return end
+    local hl = Instance.new("Highlight")
+    hl.FillColor = 색 hl.OutlineColor = 색
+    hl.FillTransparency = 0.55
+    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    hl.Adornee = 부품
+    hl.Parent = 부품
+    local bb = Instance.new("BillboardGui")
+    bb.Size = UDim2.fromOffset(95, 16)
+    bb.AlwaysOnTop = true
+    bb.Adornee = 부품
+    bb.Parent = 부품
+    local t = Instance.new("TextLabel")
+    t.Size = UDim2.fromScale(1, 1)
+    t.BackgroundTransparency = 1
+    t.Font = Enum.Font.GothamBold
+    t.TextSize = 10
+    t.TextColor3 = 색
+    t.Text = 이름
+    t.Parent = bb
+    목록[부품] = hl
+    table.insert(목록, bb)
+end
+
+---------------------------------------------------------------------------
+-- 체력 / 신모드
+---------------------------------------------------------------------------
+local 원래최대체력 = 100
+
+local function 풀피()
+    local h = 휴먼()
+    if not h then return end
+    pcall(function() h.Health = h.MaxHealth end)
+end
+허브.풀피 = 풀피
+
+local function 신모드켜기()
+    local h = 휴먼()
+    if not h then return end
+    원래최대체력 = h.MaxHealth
+    pcall(function() h.BreakJointsOnDeath = false end)
+    pcall(function() h.MaxHealth = 1000 end)
+    pcall(function() h.Health = 1000 end)
+    알림("신모드 ON — 본인 체력 고정", Color3.fromRGB(120, 255, 170))
+end
+
+local function 신모드끄기()
+    local h = 휴먼()
+    if not h then return end
+    pcall(function() h.MaxHealth = 원래최대체력 end)
+    pcall(function() h.Health = 원래최대체력 end)
+    pcall(function() h.BreakJointsOnDeath = true end)
+    알림("신모드 OFF", Color3.fromRGB(180, 180, 190))
+end
+
+---------------------------------------------------------------------------
+-- [신규] 올킬 엔진 (본인 제외)
+---------------------------------------------------------------------------
+local 공격키워드 = {
+    "kill", "attack", "slash", "hit", "damage", "swing",
+    "strike", "melee", "m1", "shoot", "shot", "interact",
 }
 
-local DEFAULT_CONFIG: SuiteConfig = {
-	AutoSteal = false, AutoCarryReturn = false, AutoHatch = false, AutoUpgrade = false,
-	AutoSell = false, AutoPlace = false, AutoRebirth = false, TurboPrompt = true,
-	AutoEvade = true, AutoLookTarget = true, ThreatHud = true, Noclip = false,
-	InfiniteJump = false, AutoJump = false, AntiAfk = true, AntiCatch = true,
-	AntiCatchSpeed = 68, GodMode = false, FlyEnabled = false, FlySpeed = 64,
-	InstantSteal = false, TeleportSteps = 3, NightPause = true, HealthPause = true,
-	HealthThreshold = 35, RareStop = false, NotifyRare = true, AlertSound = true,
-	FallGuard = true, FallThreshold = -40, ProximityGuard = true, ProximityRadius = 30,
-	AutoServerHop = false, HopAfter = 25, ZoneCycle = false, ZoneCycleAfter = 12,
-	HipHeightEnabled = false, HipHeight = 3, CustomStatsEnabled = false, WalkSpeed = 30,
-	JumpPower = 75, TweenSpeed = 58, StealRange = 22, ReturnRadius = 10,
-	TargetMode = "HighestScore", MovementMode = "Pathfind", RarityFilter = "All", MutationFilter = "All",
-	EggContainerName = "Eggs", BaseCenter = Vector3.new(0, 5, 0),
-	HatchKeywords = { "hatch", "nở", "incubate", "부화" },
-	UpgradeKeywords = { "upgrade", "treadmill", "train", "speed", "base", "업그레이드", "강화", "훈련" },
-	SellKeywords = { "sell", "collect", "claim", "판매", "수령" },
-	PlaceKeywords = { "place", "deposit", "put", "넣기", "보관", "놓기" },
-	RebirthKeywords = { "rebirth", "prestige", "리버스", "환생", "재탄생" },
-	Blacklist = {},
-	EggEsp = false, PlayerEsp = false, TracerEsp = false, TracerLimit = 12,
-	LoopInterval = 0.14, EspRefreshInterval = 1.1, Keybind = "RightShift",
-	GuiScale = 1, GuiOpacity = 0.06, DragLocked = false,
-	DisplayAmount = 0, RobloxPlus = false, PlusPromo = false, OverheadTag = false, AdminTag = false,
-}
-
-local RARITY_WEIGHTS: { [string]: number } = {
-	Common = 10, Rare = 25, Epic = 60, Mythic = 150, Secret = 400, Cosmic = 900,
-}
-local MUTATION_MULTIPLIERS: { [string]: number } = {
-	Normal = 1.0, Gold = 1.8, Rainbow = 3.0, Silver = 1.4, Rift = 2.75, Chaos = 2.5, Cosmic = 4.0,
-}
-local RARITY_COLORS: { [string]: Color3 } = {
-	Common = Color3.fromRGB(198, 201, 208), Rare = Color3.fromRGB(104, 176, 255),
-	Epic = Color3.fromRGB(184, 118, 255), Mythic = Color3.fromRGB(255, 96, 96),
-	Secret = Color3.fromRGB(255, 128, 236), Cosmic = Color3.fromRGB(120, 255, 244),
-}
-local RARE_TIER: { [string]: boolean } = { Mythic = true, Secret = true, Cosmic = true }
-
-local MODE_LABELS: { [string]: string } = {
-	HighestScore = "최고가치 우선", Nearest = "최단거리 우선", RarityFilter = "희귀도 필터 우선",
-	Pathfind = "경로탐색", MoveTo = "직선이동", SmoothTween = "부드러운 이동", Instant = "즉시이동(텔포)",
-	All = "전체", Common = "일반", Rare = "레어", Epic = "에픽", Mythic = "미식",
-	Secret = "시크릿", Cosmic = "코스믹", Normal = "노멀", Gold = "골드", Rainbow = "레인보우",
-	Silver = "실버", Rift = "균열", Chaos = "혼란",
-	Idle = "대기", Stealing = "탈취 중", Returning = "기지 복귀 중", Farming = "파밍 중",
-	Fleeing = "도주 중", Paused = "일시정지",
-}
-local function labelOf(key: string): string
-	return MODE_LABELS[key] or key
+local function 공격리모트수집()
+    local 목록 = {}
+    for _, d in ipairs(복제저장소:GetDescendants()) do
+        if d:IsA("RemoteEvent") then
+            local n = d.Name:lower()
+            for _, k in ipairs(공격키워드) do
+                if n:find(k) then
+                    table.insert(목록, d)
+                    break
+                end
+            end
+        end
+    end
+    return 목록
 end
 
--- ============================================================================
--- 2. 설정 관리자
--- ============================================================================
-
-local ConfigManager = {}
-do
-	local state: SuiteConfig = table.clone(DEFAULT_CONFIG)
-	state.HatchKeywords = table.clone(DEFAULT_CONFIG.HatchKeywords)
-	state.UpgradeKeywords = table.clone(DEFAULT_CONFIG.UpgradeKeywords)
-	state.SellKeywords = table.clone(DEFAULT_CONFIG.SellKeywords)
-	state.PlaceKeywords = table.clone(DEFAULT_CONFIG.PlaceKeywords)
-	state.RebirthKeywords = table.clone(DEFAULT_CONFIG.RebirthKeywords)
-	state.Blacklist = {}
-
-	local listeners: { (string, any) -> () } = {}
-
-	function ConfigManager.Get(): SuiteConfig
-		return state
-	end
-
-	function ConfigManager.Set(key: string, value: any)
-		if (state :: any)[key] == value then
-			return
-		end
-		;(state :: any)[key] = value
-		for _, cb in ipairs(listeners) do
-			task.spawn(cb, key, value)
-		end
-	end
-
-	function ConfigManager.Subscribe(cb: (string, any) -> ()): () -> ()
-		table.insert(listeners, cb)
-		return function()
-			local idx = table.find(listeners, cb)
-			if idx then
-				table.remove(listeners, idx)
-			end
-		end
-	end
-
-	function ConfigManager.ResetAll()
-		for key, value in pairs(DEFAULT_CONFIG) do
-			if typeof(value) == "table" then
-				ConfigManager.Set(key, table.clone(value))
-			else
-				ConfigManager.Set(key, value)
-			end
-		end
-	end
+-- 본인은 절대 포함하지 않음
+local function 생존자목록()
+    local t = {}
+    for _, p in ipairs(플레이어:GetPlayers()) do
+        if p ~= 나 and p.Character and p.Character ~= 나.Character then
+            if not 킬러인가(p) then
+                local h = p.Character:FindFirstChildOfClass("Humanoid")
+                if h and h.Health > 0 then
+                    table.insert(t, { p = p, h = h, ch = p.Character })
+                end
+            end
+        end
+    end
+    return t
 end
 
--- ============================================================================
--- 3. 통계
--- ============================================================================
+local function 올킬실행()
+    local 대상 = 생존자목록()
+    if #대상 == 0 then
+        알림("대상 없음 (본인 제외)", Color3.fromRGB(255, 180, 100))
+        return
+    end
 
-local Stats = { Stolen = 0, Failed = 0, RareSeen = 0, StartedAt = os.clock() }
+    local 리모트 = 허브.설정.올킬리모트 and 공격리모트수집() or {}
+    local r = 루트()
 
--- ============================================================================
--- 4. 유틸
--- ============================================================================
+    for _, x in ipairs(대상) do
+        if x.p ~= 나 then
+            local xr = x.ch:FindFirstChild("HumanoidRootPart")
 
-local Util = {}
-do
-	local toastFolder: Folder? = nil
+            if 허브.설정.올킬텔포 and r and xr then
+                pcall(function() r.CFrame = xr.CFrame * CFrame.new(0, 0, 3) end)
+                task.wait(0.05)
+            end
 
-	function Util.BindToast(parent: Instance)
-		local folder = Instance.new("Folder")
-		folder.Name = "ToastLayer"
-		folder.Parent = parent
-		local holder = Instance.new("Frame")
-		holder.Name = "Holder"
-		holder.Size = UDim2.fromOffset(250, 340)
-		holder.Position = UDim2.new(1, -262, 0, 44)
-		holder.BackgroundTransparency = 1
-		holder.Parent = folder
-		local layout = Instance.new("UIListLayout")
-		layout.Padding = UDim.new(0, 4)
-		layout.Parent = holder
-		toastFolder = folder
-	end
+            if 허브.설정.올킬도구 then
+                local 도구 = 나.Character and 나.Character:FindFirstChildOfClass("Tool")
+                if 도구 then
+                    if r and xr then
+                        pcall(function() r.CFrame = CFrame.lookAt(r.Position, xr.Position) end)
+                    end
+                    pcall(function() 도구:Activate() end)
+                end
+            end
 
-	function Util.Toast(text: string, color: Color3?)
-		if not toastFolder then
-			return
-		end
-		local holder = toastFolder:FindFirstChild("Holder")
-		if not holder or not holder:IsA("Frame") then
-			return
-		end
-		local box = Instance.new("TextLabel")
-		box.Size = UDim2.new(1, 0, 0, 26)
-		box.BackgroundColor3 = Color3.fromRGB(24, 27, 35)
-		box.BackgroundTransparency = 0.08
-		box.TextColor3 = color or Color3.fromRGB(232, 238, 248)
-		box.Font = Enum.Font.GothamMedium
-		box.TextSize = 12
-		box.TextXAlignment = Enum.TextXAlignment.Left
-		box.Text = "  " .. text
-		box.Parent = holder
-		Instance.new("UICorner", box).CornerRadius = UDim.new(0, 5)
-		task.delay(2.6, function()
-			if box.Parent then
-				TweenService:Create(box, TweenInfo.new(0.3), {
-					BackgroundTransparency = 1, TextTransparency = 1,
-				}):Play()
-				task.wait(0.32)
-				if box.Parent then
-					box:Destroy()
-				end
-			end
-		end)
-	end
+            for _, ev in ipairs(리모트) do
+                pcall(function() ev:FireServer(x.ch) end)
+                pcall(function() ev:FireServer(x.h) end)
+                pcall(function() ev:FireServer(x.p) end)
+                pcall(function() ev:FireServer(x.ch, 100) end)
+                pcall(function() ev:FireServer(x.p, 100) end)
+                pcall(function() ev:FireServer(x.ch, x.h, 100) end)
+                pcall(function() ev:FireServer() end)
+            end
 
-	function Util.Notify(title: string, text: string, dur: number?)
-		pcall(function()
-			StarterGui:SetCore("SendNotification", { Title = title, Text = text, Duration = dur or 3 })
-		end)
-	end
+            if 허브.설정.올킬체력 then
+                pcall(function() x.h:TakeDamage(9999) end)
+                pcall(function() x.h.Health = 0 end)
+            end
+        end
+    end
 
-	local SOUNDS: { [string]: string } = {
-		rare = "rbxassetid://9114023918",
-		ok = "rbxassetid://6042053626",
-		bad = "rbxassetid://6042053264",
-	}
+    -- 올킬 후 본인은 무조건 풀피 복구
+    task.defer(function()
+        task.wait(0.15)
+        풀피()
+    end)
 
-	function Util.Sound(kind: string)
-		if not ConfigManager.Get().AlertSound then
-			return
-		end
-		local id = SOUNDS[kind]
-		if not id then
-			return
-		end
-		local s = Instance.new("Sound")
-		s.SoundId = id
-		s.Volume = 0.4
-		s.Parent = SoundService
-		s:Play()
-		task.delay(3, function()
-			s:Destroy()
-		end)
-	end
+    알림(("올킬 시도: %d명 (본인 제외)"):format(#대상), Color3.fromRGB(255, 110, 110))
+end
+허브.올킬 = 올킬실행
 
-	function Util.IsCarrying(): boolean
-		local char = localPlayer.Character
-		if not char then
-			return false
-		end
-		for _, desc in ipairs(char:GetDescendants()) do
-			local lower = string.lower(desc.Name)
-			if string.find(lower, "egg", 1, true) or string.find(lower, "알", 1, true) then
-				return true
-			end
-			if desc:GetAttribute("IsEgg") == true or desc:GetAttribute("EggName") ~= nil then
-				return true
-			end
-		end
-		return false
-	end
+---------------------------------------------------------------------------
+-- [신규] 스킨 엔진
+---------------------------------------------------------------------------
+local 스킨키워드 = { "skin", "cosmetic", "outfit", "char", "model", "variant" }
+local 스킨리모트키워드 = { "skin", "char", "cosmetic", "outfit", "equip", "unlock", "own", "buy", "change" }
 
-	function Util.IsNight(): boolean
-		local attr = Workspace:GetAttribute("Time") or Workspace:GetAttribute("ClockTime")
-		if typeof(attr) == "number" then
-			return (attr :: number) >= 18 or (attr :: number) <= 6
-		end
-		local lAttr = Lighting:GetAttribute("Time")
-		if typeof(lAttr) == "number" then
-			return (lAttr :: number) >= 18 or (lAttr :: number) <= 6
-		end
-		local clock = Lighting.ClockTime
-		return clock >= 18 or clock <= 6
-	end
+local 스킨캐시, 스킨캐시시각 = {}, 0
 
-	function Util.ClickButton(btn: GuiButton)
-		if typeof(firesignal) == "function" then
-			if pcall(firesignal, btn.MouseButton1Click) then
-				return true
-			end
-		end
-		if typeof(getconnections) == "function" then
-			local ok = pcall(function()
-				for _, conn in ipairs(getconnections(btn.MouseButton1Click)) do
-					pcall(conn.Fire, conn)
-				end
-			end)
-			if ok then
-				return true
-			end
-		end
-		pcall(function()
-			btn:Activate()
-		end)
-		return true
-	end
-
-	function Util.FindButton(keywords: { string }): GuiButton?
-		for _, desc in ipairs(playerGui:GetDescendants()) do
-			if (desc:IsA("TextButton") or desc:IsA("ImageButton")) and desc.Visible then
-				local hay = string.lower(desc.Name)
-				if desc:IsA("TextButton") then
-					hay ..= " " .. string.lower(desc.Text)
-				end
-				for _, kw in ipairs(keywords) do
-					if string.find(hay, string.lower(kw), 1, true) then
-						return desc
-					end
-				end
-			end
-		end
-		return nil
-	end
-
-	function Util.ClickByKeywords(keywords: { string }): boolean
-		local btn = Util.FindButton(keywords)
-		if btn then
-			return Util.ClickButton(btn)
-		end
-		return false
-	end
-
-	function Util.NearestPlayerInfo(): (number, string)
-		local root = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
-		if not root or not root:IsA("BasePart") then
-			return math.huge, "-"
-		end
-		local best = math.huge
-		local bestName = "-"
-		for _, plr in ipairs(Players:GetPlayers()) do
-			if plr ~= localPlayer and plr.Character then
-				local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
-				if hrp and hrp:IsA("BasePart") then
-					local d = (hrp.Position - root.Position).Magnitude
-					if d < best then
-						best = d
-						bestName = plr.DisplayName
-					end
-				end
-			end
-		end
-		return best, bestName
-	end
-
-	function Util.NearestPlayerDistance(): number
-		return (select(1, Util.NearestPlayerInfo()))
-	end
+local function 스킨목록수집(강제)
+    local 지금 = os.clock()
+    if not 강제 and #스킨캐시 > 0 and 지금 - 스킨캐시시각 < 8 then
+        return 스킨캐시
+    end
+    local 목록, 뿌리들 = {}, {}
+    for _, d in ipairs(복제저장소:GetDescendants()) do
+        if d:IsA("Folder") or d:IsA("Model") or d:IsA("Configuration") then
+            local n = d.Name:lower()
+            for _, k in ipairs(스킨키워드) do
+                if n:find(k) then
+                    table.insert(뿌리들, d)
+                    break
+                end
+            end
+        end
+    end
+    for _, r in ipairs(뿌리들) do
+        for _, c in ipairs(r:GetChildren()) do
+            if c.Name ~= "HumanoidRootPart" then table.insert(목록, c.Name) end
+        end
+    end
+    스킨캐시, 스킨캐시시각 = 목록, 지금
+    return 목록
 end
 
--- ============================================================================
--- 4.5 머리 위 표시
--- ============================================================================
-
-local OverheadTagController = {}
-do
-	function OverheadTagController.Sync(character: Model?)
-		local cfg = ConfigManager.Get()
-		local char = character or localPlayer.Character
-		local head = char and char:FindFirstChild("Head")
-		if not head or not head:IsA("BasePart") then
-			return
-		end
-		local existing = head:FindFirstChild("EngineOverheadTag")
-		if existing then
-			existing:Destroy()
-		end
-		if not cfg.OverheadTag and not cfg.AdminTag then
-			return
-		end
-		local billboard = Instance.new("BillboardGui")
-		billboard.Name = "EngineOverheadTag"
-		billboard.Size = UDim2.fromOffset(186, 34)
-		billboard.StudsOffset = Vector3.new(0, 2.6, 0)
-		billboard.AlwaysOnTop = true
-		billboard.Parent = head
-		local label = Instance.new("TextLabel")
-		label.Size = UDim2.fromScale(1, 1)
-		label.BackgroundTransparency = 1
-		label.Font = Enum.Font.GothamBold
-		label.TextScaled = true
-		label.TextColor3 = if cfg.AdminTag then Color3.fromRGB(255, 115, 115) else Color3.fromRGB(255, 220, 105)
-		if cfg.AdminTag and cfg.OverheadTag then
-			label.Text = "[관리자] " .. localPlayer.DisplayName
-		elseif cfg.AdminTag then
-			label.Text = "[관리자]"
-		else
-			label.Text = localPlayer.DisplayName
-		end
-		label.Parent = billboard
-	end
+local function 스킨리모트수집()
+    local 첫번째, 두번째 = {}, {}
+    for _, d in ipairs(복제저장소:GetDescendants()) do
+        if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
+            local n = d.Name:lower()
+            local 걸림 = false
+            for _, k in ipairs(스킨리모트키워드) do
+                if n:find(k) then 걸림 = true break end
+            end
+            if 걸림 then
+                if n:find("skin") or n:find("char") then table.insert(첫번째, d)
+                else table.insert(두번째, d) end
+            end
+        end
+    end
+    for _, d in ipairs(두번째) do table.insert(첫번째, d) end
+    return 첫번째
 end
 
--- ============================================================================
--- 5. 이동
--- ============================================================================
-
-local MovementController = {}
-do
-	local activeTween: Tween? = nil
-	local currentWaypoints: { PathWaypoint } = {}
-	local waypointIdx = 1
-	local lastPathTarget: Vector3? = nil
-	local lastPathTime = 0
-	local lastSamplePos: Vector3? = nil
-	local lastSampleTime = 0
-	local stuckCounter = 0
-	local lastSafePos: Vector3? = nil
-	local history: { Vector3 } = {}
-
-	function MovementController.GetCharacter(): Model?
-		return localPlayer.Character
-	end
-
-	function MovementController.GetRootPart(): BasePart?
-		local char = localPlayer.Character
-		if not char then
-			return nil
-		end
-		local hrp = char:FindFirstChild("HumanoidRootPart")
-		return if hrp and hrp:IsA("BasePart") then hrp else nil
-	end
-
-	function MovementController.GetHumanoid(): Humanoid?
-		local char = localPlayer.Character
-		if not char then
-			return nil
-		end
-		return char:FindFirstChildOfClass("Humanoid")
-	end
-
-	function MovementController.IsAlive(): boolean
-		local hum = MovementController.GetHumanoid()
-		return hum ~= nil and hum.Health > 0 and MovementController.GetRootPart() ~= nil
-	end
-
-	function MovementController.CancelTween()
-		if activeTween then
-			activeTween:Cancel()
-			activeTween:Destroy()
-			activeTween = nil
-		end
-	end
-
-	function MovementController.LookAt(worldPos: Vector3)
-		if not ConfigManager.Get().AutoLookTarget then
-			return
-		end
-		local cam = Workspace.CurrentCamera
-		local root = MovementController.GetRootPart()
-		if not cam or not root then
-			return
-		end
-		local desired = CFrame.lookAt(cam.CFrame.Position, worldPos + Vector3.new(0, 1.5, 0))
-		cam.CFrame = cam.CFrame:Lerp(desired, 0.28)
-	end
-
-	function MovementController.ApplyStats()
-		local cfg = ConfigManager.Get()
-		if not cfg.CustomStatsEnabled then
-			return
-		end
-		local hum = MovementController.GetHumanoid()
-		if hum then
-			hum.UseJumpPower = true
-			hum.WalkSpeed = cfg.WalkSpeed
-			hum.JumpPower = cfg.JumpPower
-		end
-	end
-
-	function MovementController.SmoothMove(targetPos: Vector3)
-		local root = MovementController.GetRootPart()
-		if not root then
-			return
-		end
-		local dest = targetPos + Vector3.new(0, 3, 0)
-		local dist = (root.Position - dest).Magnitude
-		if dist < 0.5 then
-			return
-		end
-		MovementController.CancelTween()
-		local duration = math.clamp(dist / math.max(10, ConfigManager.Get().TweenSpeed), 0.04, 1.4)
-		activeTween = TweenService:Create(root, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = CFrame.new(dest) })
-		activeTween:Play()
-	end
-
-	function MovementController.Teleport(targetPos: Vector3, steps: number?, remember: boolean?)
-		local root = MovementController.GetRootPart()
-		if not root then
-			return
-		end
-		if remember ~= false then
-			table.insert(history, root.Position)
-			while #history > 25 do
-				table.remove(history, 1)
-			end
-		end
-		MovementController.CancelTween()
-		local hum = MovementController.GetHumanoid()
-		if hum then
-			hum:MoveTo(targetPos)
-		end
-		local count = math.max(1, math.floor(steps or 1))
-		local dest = targetPos + Vector3.new(0, 3, 0)
-		if count <= 1 then
-			root.CFrame = CFrame.new(dest)
-			return
-		end
-		local origin = root.Position
-		for step = 1, count do
-			local currentRoot = MovementController.GetRootPart()
-			if not currentRoot then
-				return
-			end
-			currentRoot.CFrame = CFrame.new(origin:Lerp(dest, step / count))
-			task.wait(0.02)
-		end
-	end
-
-	function MovementController.TeleportBack()
-		local pos = table.remove(history)
-		if pos then
-			MovementController.Teleport(pos, 1, false)
-			Util.Toast("이전 위치로 복귀")
-		else
-			Util.Toast("이동 기록이 없다")
-		end
-	end
-
-	function MovementController.LastSafe(): Vector3?
-		return lastSafePos
-	end
-
-	function MovementController.FollowPath(targetPos: Vector3)
-		local root = MovementController.GetRootPart()
-		local hum = MovementController.GetHumanoid()
-		if not root or not hum then
-			return
-		end
-		local now = os.clock()
-		if now - lastSampleTime >= 0.75 then
-			if lastSamplePos and (root.Position - lastSamplePos).Magnitude < 1.5 then
-				stuckCounter += 1
-				hum.Jump = true
-				if stuckCounter >= 2 then
-					currentWaypoints = {}
-					lastPathTime = 0
-					stuckCounter = 0
-				end
-			else
-				stuckCounter = 0
-			end
-			lastSamplePos = root.Position
-			lastSampleTime = now
-		end
-
-		local needsRecompute = (#currentWaypoints == 0) or (now - lastPathTime > 0.5)
-			or (lastPathTarget == nil) or ((lastPathTarget - targetPos).Magnitude > 6)
-
-		if needsRecompute then
-			lastPathTime = now
-			lastPathTarget = targetPos
-			local path = PathfindingService:CreatePath({
-				AgentRadius = 2.4, AgentHeight = 5.0, AgentCanJump = true,
-				AgentJumpHeight = math.max(7, ConfigManager.Get().JumpPower * 0.14), AgentMaxSlope = 45,
-			})
-			local ok = pcall(function()
-				path:ComputeAsync(root.Position, targetPos)
-			end)
-			if ok and path.Status == Enum.PathStatus.Success then
-				currentWaypoints = path:GetWaypoints()
-				waypointIdx = 2
-			else
-				currentWaypoints = {}
-				hum:MoveTo(targetPos)
-				return
-			end
-		end
-
-		while waypointIdx <= #currentWaypoints do
-			local wp = currentWaypoints[waypointIdx]
-			if wp.Action == Enum.PathWaypointAction.Jump then
-				hum.Jump = true
-			end
-			hum:MoveTo(wp.Position)
-			if (root.Position - wp.Position).Magnitude < 4.5 then
-				waypointIdx += 1
-			else
-				break
-			end
-		end
-	end
-
-	function MovementController.NavigateTo(targetPos: Vector3, forceInstant: boolean?)
-		MovementController.ApplyStats()
-		MovementController.LookAt(targetPos)
-		local cfg = ConfigManager.Get()
-		if forceInstant or cfg.MovementMode == "Instant" then
-			MovementController.Teleport(targetPos, cfg.TeleportSteps)
-			return
-		end
-		if cfg.MovementMode == "SmoothTween" then
-			MovementController.SmoothMove(targetPos)
-		elseif cfg.MovementMode == "Pathfind" then
-			MovementController.FollowPath(targetPos)
-		else
-			MovementController.CancelTween()
-			local hum = MovementController.GetHumanoid()
-			if hum then
-				hum:MoveTo(targetPos)
-			end
-		end
-	end
-
-	function MovementController.EvadeToSafe()
-		local cfg = ConfigManager.Get()
-		local dest = if Util.IsCarrying() then cfg.BaseCenter else (lastSafePos or cfg.BaseCenter)
-		MovementController.Teleport(dest, math.max(1, cfg.TeleportSteps - 1), false)
-	end
-
-	function MovementController.TickSafePosition()
-		local root = MovementController.GetRootPart()
-		if not root then
-			return
-		end
-		local hum = MovementController.GetHumanoid()
-		if hum and hum.Health > 0 and root.Position.Y > ConfigManager.Get().FallThreshold then
-			lastSafePos = root.Position
-		end
-	end
+local function 원격호출(ev, ...)
+    if ev:IsA("RemoteEvent") then ev:FireServer(...) else ev:InvokeServer(...) end
 end
 
--- ============================================================================
--- 6. 비행
--- ============================================================================
-
-local FlyController = {}
-do
-	local bodyVelocity: BodyVelocity? = nil
-	local bodyGyro: BodyGyro? = nil
-	local connection: RBXScriptConnection? = nil
-
-	local function detach()
-		if connection then
-			connection:Disconnect()
-			connection = nil
-		end
-		if bodyVelocity then
-			bodyVelocity:Destroy()
-			bodyVelocity = nil
-		end
-		if bodyGyro then
-			bodyGyro:Destroy()
-			bodyGyro = nil
-		end
-	end
-
-	function FlyController.Disable()
-		detach()
-	end
-
-	function FlyController.Enable()
-		detach()
-		local root = MovementController.GetRootPart()
-		if not root then
-			return
-		end
-		local velocity = Instance.new("BodyVelocity")
-		velocity.MaxForce = Vector3.new(1e5, 1e5, 1e5)
-		velocity.Velocity = Vector3.zero
-		velocity.Parent = root
-		bodyVelocity = velocity
-		local gyro = Instance.new("BodyGyro")
-		gyro.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
-		gyro.P = 2200
-		gyro.Parent = root
-		bodyGyro = gyro
-
-		connection = RunService.RenderStepped:Connect(function()
-			local currentRoot = MovementController.GetRootPart()
-			local cam = Workspace.CurrentCamera
-			if not currentRoot or not bodyVelocity or not bodyGyro or not cam then
-				return
-			end
-			local dir = Vector3.zero
-			if UserInputService:IsKeyDown(Enum.KeyCode.W) then
-				dir += cam.CFrame.LookVector
-			end
-			if UserInputService:IsKeyDown(Enum.KeyCode.S) then
-				dir -= cam.CFrame.LookVector
-			end
-			if UserInputService:IsKeyDown(Enum.KeyCode.A) then
-				dir -= cam.CFrame.RightVector
-			end
-			if UserInputService:IsKeyDown(Enum.KeyCode.D) then
-				dir += cam.CFrame.RightVector
-			end
-			if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
-				dir += Vector3.yAxis
-			end
-			if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
-				dir -= Vector3.yAxis
-			end
-			bodyVelocity.Velocity = dir * ConfigManager.Get().FlySpeed
-			bodyGyro.CFrame = cam.CFrame
-		end)
-	end
+local function 스킨장비시도(이름)
+    if not 이름 or 이름 == "" then return 0 end
+    local 리모트 = 스킨리모트수집()
+    for _, ev in ipairs(리모트) do
+        pcall(원격호출, ev, 이름)
+        pcall(원격호출, ev, 이름, true)
+        pcall(원격호출, ev, 이름, false)
+        pcall(원격호출, ev, 이름, 0)
+        pcall(원격호출, ev, 이름, 나)
+    end
+    return #리모트
 end
 
--- ============================================================================
--- 7. 안전
--- ============================================================================
-
-local SafetyController = {}
-do
-	local godThread: thread? = nil
-
-	function SafetyController.ApplyMovement(carrying: boolean, fleeing: boolean)
-		local cfg = ConfigManager.Get()
-		local hum = MovementController.GetHumanoid()
-		if not hum then
-			return
-		end
-		if fleeing then
-			hum.WalkSpeed = math.max(hum.WalkSpeed, cfg.AntiCatchSpeed + 18)
-			hum.JumpPower = math.max(hum.JumpPower, 135)
-			hum.UseJumpPower = true
-			return
-		end
-		if carrying and cfg.AntiCatch then
-			hum.WalkSpeed = math.max(hum.WalkSpeed, cfg.AntiCatchSpeed)
-			hum.JumpPower = math.max(hum.JumpPower, 115)
-			hum.UseJumpPower = true
-			return
-		end
-		if cfg.CustomStatsEnabled then
-			hum.WalkSpeed = cfg.WalkSpeed
-			hum.JumpPower = cfg.JumpPower
-		else
-			hum.WalkSpeed = 16
-			hum.JumpPower = 50
-		end
-	end
-
-	function SafetyController.StartGodMode()
-		if godThread then
-			return
-		end
-		godThread = task.spawn(function()
-			while ConfigManager.Get().GodMode do
-				local hum = MovementController.GetHumanoid()
-				if hum then
-					hum.MaxHealth = math.huge
-					hum.Health = math.huge
-				end
-				task.wait(0.35)
-			end
-			local hum = MovementController.GetHumanoid()
-			if hum then
-				hum.MaxHealth = 100
-			end
-			godThread = nil
-		end)
-	end
-
-	function SafetyController.StopGodMode()
-		if godThread then
-			task.cancel(godThread)
-			godThread = nil
-		end
-		local hum = MovementController.GetHumanoid()
-		if hum then
-			hum.MaxHealth = 100
-		end
-	end
-
-	function SafetyController.ApplyHipHeight()
-		local cfg = ConfigManager.Get()
-		local hum = MovementController.GetHumanoid()
-		if not hum then
-			return
-		end
-		hum.HipHeight = if cfg.HipHeightEnabled then cfg.HipHeight else 2
-	end
+local function 스킨전체시도()
+    local 목록 = 스킨목록수집(true)
+    if #목록 == 0 then
+        알림("스킨 목록 못 찾음 — 진단으로 후보 확인", Color3.fromRGB(255, 180, 100))
+        return
+    end
+    task.spawn(function()
+        for _, 이름 in ipairs(목록) do
+            스킨장비시도(이름)
+            task.wait(0.12)
+        end
+        알림(("%d개 스킨 시도 완료"):format(#목록), Color3.fromRGB(150, 220, 255))
+    end)
+    알림(("스킨 %d개 순차 시도 시작"):format(#목록), Color3.fromRGB(150, 220, 255))
 end
 
--- ============================================================================
--- 8. 스캐너
--- ============================================================================
-
-local WorldScanner = {}
-do
-	local promptCache: { ProximityPrompt } = {}
-	local promptCacheTime = 0
-	local seenRare: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
-
-	local function extractPart(inst: Instance): BasePart?
-		if inst:IsA("BasePart") then
-			return inst
-		end
-		if inst:IsA("Model") then
-			return inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart", true)
-		end
-		return nil
-	end
-
-	local function hasEggKeyword(name: string): boolean
-		local lower = string.lower(name)
-		return string.find(lower, "egg", 1, true) ~= nil or string.find(lower, "알", 1, true) ~= nil
-	end
-
-	local function isBlacklisted(cfg: SuiteConfig, name: string): boolean
-		local lower = string.lower(name)
-		for _, kw in ipairs(cfg.Blacklist) do
-			if kw ~= "" and string.find(lower, string.lower(kw), 1, true) then
-				return true
-			end
-		end
-		return false
-	end
-
-	local function inferMeta(inst: Instance): (string, string, number)
-		local lower = string.lower(inst.Name)
-		local rarity = "Common"
-		for rName in pairs(RARITY_WEIGHTS) do
-			if string.find(lower, string.lower(rName), 1, true) then
-				rarity = rName
-				break
-			end
-		end
-		local mutation = "Normal"
-		for mName in pairs(MUTATION_MULTIPLIERS) do
-			if string.find(lower, string.lower(mName), 1, true) then
-				mutation = mName
-				break
-			end
-		end
-		local attrR = inst:GetAttribute("Rarity")
-		if typeof(attrR) == "string" and RARITY_WEIGHTS[attrR :: string] then
-			rarity = attrR :: string
-		end
-		local attrM = inst:GetAttribute("Mutation")
-		if typeof(attrM) == "string" and MUTATION_MULTIPLIERS[attrM :: string] then
-			mutation = attrM :: string
-		end
-		local attrVal = inst:GetAttribute("IncomePerSec") or inst:GetAttribute("Value")
-		local baseScore = if typeof(attrVal) == "number" then attrVal :: number else (RARITY_WEIGHTS[rarity] or 10)
-		return rarity, mutation, baseScore * (MUTATION_MULTIPLIERS[mutation] or 1.0)
-	end
-
-	local function isFiltered(cfg: SuiteConfig, rarity: string, mutation: string, name: string): boolean
-		if isBlacklisted(cfg, name) then
-			return false
-		end
-		if cfg.RarityFilter ~= "All" and rarity ~= cfg.RarityFilter then
-			return false
-		end
-		if cfg.MutationFilter ~= "All" and mutation ~= cfg.MutationFilter then
-			return false
-		end
-		return true
-	end
-
-	function WorldScanner.RefreshPromptCache(force: boolean?)
-		local now = os.clock()
-		if not force and now - promptCacheTime < 1.4 then
-			return
-		end
-		promptCacheTime = now
-		table.clear(promptCache)
-		for _, desc in ipairs(Workspace:GetDescendants()) do
-			if desc:IsA("ProximityPrompt") and desc.Enabled then
-				table.insert(promptCache, desc)
-			end
-		end
-	end
-
-	function WorldScanner.ScanEggs(): { ScannedEgg }
-		local root = MovementController.GetRootPart()
-		if not root then
-			return {}
-		end
-		local cfg = ConfigManager.Get()
-		local list: { ScannedEgg } = {}
-		local pool: { Instance } = {}
-
-		local container = Workspace:FindFirstChild(cfg.EggContainerName)
-		if container then
-			for _, child in ipairs(container:GetDescendants()) do
-				if (child:IsA("Model") or child:IsA("BasePart")) then
-					if hasEggKeyword(child.Name) or child:FindFirstChildWhichIsA("ProximityPrompt", true) then
-						table.insert(pool, child)
-					end
-				end
-			end
-		else
-			WorldScanner.RefreshPromptCache(false)
-			for _, child in ipairs(Workspace:GetChildren()) do
-				if (child:IsA("Model") or child:IsA("BasePart")) then
-					if hasEggKeyword(child.Name) or child:FindFirstChildWhichIsA("ProximityPrompt", true) then
-						table.insert(pool, child)
-					end
-				end
-			end
-			for _, prompt in ipairs(promptCache) do
-				local parent = prompt.Parent
-				if parent then
-					local holder = parent:FindFirstAncestorOfClass("Model") or parent
-					if hasEggKeyword(holder.Name) or hasEggKeyword(parent.Name) then
-						table.insert(pool, holder)
-					end
-				end
-			end
-		end
-
-		local seen: { [Instance]: boolean } = {}
-		for i, item in ipairs(pool) do
-			if not seen[item] then
-				seen[item] = true
-				local part = extractPart(item)
-				if part and part.Parent then
-					local rarity, mutation, score = inferMeta(item)
-					if isFiltered(cfg, rarity, mutation, item.Name) then
-						table.insert(list, {
-							Instance = item, Part = part, Name = item.Name,
-							Rarity = rarity, Mutation = mutation, Score = score,
-							Distance = (part.Position - root.Position).Magnitude,
-							Key = string.format("%s_%d", item:GetDebugId(), i),
-						})
-						if cfg.NotifyRare and RARE_TIER[rarity] and not seenRare[item] then
-							seenRare[item] = true
-							Stats.RareSeen += 1
-							Util.Toast(string.format("희귀 알: %s (%s)", item.Name, labelOf(rarity)), RARITY_COLORS[rarity])
-							Util.Sound("rare")
-						end
-					end
-				end
-			end
-		end
-		return list
-	end
-
-	function WorldScanner.PickBestEgg(): ScannedEgg?
-		local candidates = WorldScanner.ScanEggs()
-		if #candidates == 0 then
-			return nil
-		end
-		local mode = ConfigManager.Get().TargetMode
-		local best: ScannedEgg? = nil
-		local bestMetric = -math.huge
-		for _, egg in ipairs(candidates) do
-			local metric: number
-			if mode == "Nearest" then
-				metric = -egg.Distance
-			elseif mode == "RarityFilter" then
-				metric = (egg.Score * 1000) - egg.Distance * 0.1
-			else
-				metric = (egg.Score * 25) / math.max(2, egg.Distance)
-			end
-			if metric > bestMetric then
-				bestMetric = metric
-				best = egg
-			end
-		end
-		return best
-	end
-
-	local function matchesKeywords(text: string, keywords: { string }): boolean
-		local lower = string.lower(text)
-		for _, kw in ipairs(keywords) do
-			if string.find(lower, string.lower(kw), 1, true) then
-				return true
-			end
-		end
-		return false
-	end
-
-	function WorldScanner.FirePrompts(keywords: { string }?, maxRange: number)
-		local root = MovementController.GetRootPart()
-		if not root then
-			return
-		end
-		WorldScanner.RefreshPromptCache(false)
-		for _, desc in ipairs(promptCache) do
-			if desc.Parent and desc.Enabled then
-				local text = desc.ActionText .. " " .. desc.ObjectText .. " " .. desc.Name
-				if (keywords == nil) or matchesKeywords(text, keywords) then
-					local parentInst = desc.Parent
-					local part = if parentInst then extractPart(parentInst) else nil
-					if part and (part.Position - root.Position).Magnitude <= maxRange then
-						if typeof(fireproximityprompt) == "function" then
-							pcall(fireproximityprompt, desc)
-						else
-							pcall(function()
-								desc:InputHoldBegin()
-								task.wait(0.02)
-								desc:InputHoldEnd()
-							end)
-						end
-					end
-				end
-			end
-		end
-	end
-
-	function WorldScanner.EggPromptOf(inst: Instance): ProximityPrompt?
-		return inst:FindFirstChildWhichIsA("ProximityPrompt", true)
-	end
-
-	function WorldScanner.ScanZones(): { { Name: string, Center: Vector3 } }
-		local buckets: { [string]: { Count: number, Sum: Vector3 } } = {}
-		for _, egg in ipairs(WorldScanner.ScanEggs()) do
-			local top = egg.Instance
-			while top.Parent and top.Parent ~= Workspace do
-				top = top.Parent
-			end
-			if top.Parent == Workspace then
-				local entry = buckets[top.Name]
-				if not entry then
-					entry = { Count = 0, Sum = Vector3.zero }
-					buckets[top.Name] = entry
-				end
-				entry.Count += 1
-				entry.Sum += egg.Part.Position
-			end
-		end
-		local zones: { { Name: string, Center: Vector3 } } = {}
-		for name, entry in pairs(buckets) do
-			table.insert(zones, { Name = name, Center = entry.Sum / entry.Count })
-		end
-		table.sort(zones, function(a, b)
-			return a.Name < b.Name
-		end)
-		return zones
-	end
+local 스니퍼원본, 스니퍼메타
+local function 스니퍼시작()
+    if 스니퍼원본 then return end
+    local ok = pcall(function()
+        local mt = getrawmetatable(game)
+        local 원본 = mt.__namecall
+        스니퍼메타, 스니퍼원본 = mt, 원본
+        setreadonly(mt, false)
+        local 포장 = newcclosure or function(f) return f end
+        mt.__namecall = 포장(function(self, ...)
+            local m = getnamecallmethod()
+            if (m == "FireServer" or m == "InvokeServer") and typeof(self) == "Instance" then
+                local ok2, 복제 = pcall(function() return self:IsDescendantOf(복제저장소) end)
+                if ok2 and 복제 then
+                    local 인자 = { ... }
+                    local s = {}
+                    for i = 1, math.min(#인자, 6) do
+                        table.insert(s, tostring(인자[i]))
+                    end
+                    print(("[스니퍼] %s(%s)"):format(self:GetFullName(), table.concat(s, ", ")))
+                end
+            end
+            return 원본(self, ...)
+        end)
+        setreadonly(mt, true)
+    end)
+    if ok then
+        알림("스니퍼 켜짐 — 콘솔 확인", Color3.fromRGB(150, 220, 255))
+    else
+        알림("스니퍼 미지원 실행기", Color3.fromRGB(255, 180, 100))
+    end
 end
 
--- ============================================================================
--- 9. ESP / 트레이서
--- ============================================================================
-
-local EspRenderer = {}
-do
-	local folder = Instance.new("Folder")
-	folder.Name = "PooledEspFolder"
-	folder.Parent = playerGui
-	local eggPool: { BillboardGui } = {}
-	local playerPool: { BillboardGui } = {}
-
-	local function createEggBillboard(): BillboardGui
-		local bb = Instance.new("BillboardGui")
-		bb.Size = UDim2.fromOffset(146, 36)
-		bb.StudsOffset = Vector3.new(0, 3.6, 0)
-		bb.AlwaysOnTop = true
-		bb.MaxDistance = 1200
-		bb.Enabled = false
-		bb.Parent = folder
-		local lbl = Instance.new("TextLabel")
-		lbl.Name = "Label"
-		lbl.Size = UDim2.fromScale(1, 1)
-		lbl.BackgroundColor3 = Color3.fromRGB(16, 19, 26)
-		lbl.BackgroundTransparency = 0.2
-		lbl.TextColor3 = Color3.fromRGB(255, 224, 102)
-		lbl.Font = Enum.Font.GothamBold
-		lbl.TextSize = 11
-		lbl.Parent = bb
-		Instance.new("UICorner", lbl).CornerRadius = UDim.new(0, 4)
-		return bb
-	end
-
-	local function createPlayerBillboard(): BillboardGui
-		local bb = Instance.new("BillboardGui")
-		bb.Size = UDim2.fromOffset(126, 28)
-		bb.StudsOffset = Vector3.new(0, 3.3, 0)
-		bb.AlwaysOnTop = true
-		bb.Enabled = false
-		bb.Parent = folder
-		local lbl = Instance.new("TextLabel")
-		lbl.Name = "Label"
-		lbl.Size = UDim2.fromScale(1, 1)
-		lbl.BackgroundColor3 = Color3.fromRGB(28, 16, 22)
-		lbl.BackgroundTransparency = 0.2
-		lbl.TextColor3 = Color3.fromRGB(255, 115, 130)
-		lbl.Font = Enum.Font.GothamBold
-		lbl.TextSize = 11
-		lbl.Parent = bb
-		Instance.new("UICorner", lbl).CornerRadius = UDim.new(0, 4)
-		return bb
-	end
-
-	function EspRenderer.Sync()
-		local cfg = ConfigManager.Get()
-		local eggs = if cfg.EggEsp then WorldScanner.ScanEggs() else {}
-		for i, egg in ipairs(eggs) do
-			local bb = eggPool[i]
-			if not bb then
-				bb = createEggBillboard()
-				eggPool[i] = bb
-			end
-			bb.Adornee = egg.Part
-			bb.Enabled = true
-			local lbl = bb:FindFirstChild("Label")
-			if lbl and lbl:IsA("TextLabel") then
-				lbl.TextColor3 = RARITY_COLORS[egg.Rarity] or Color3.fromRGB(255, 224, 102)
-				lbl.Text = string.format("%s [%s/%s]\n%.0fm", egg.Name, labelOf(egg.Rarity), labelOf(egg.Mutation), egg.Distance)
-			end
-		end
-		for i = #eggs + 1, #eggPool do
-			eggPool[i].Enabled = false
-			eggPool[i].Adornee = nil
-		end
-
-		local myRoot = MovementController.GetRootPart()
-		local activePlayers: { { Part: BasePart, Text: string } } = {}
-		if cfg.PlayerEsp then
-			for _, plr in ipairs(Players:GetPlayers()) do
-				if plr ~= localPlayer and plr.Character then
-					local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
-					if hrp and hrp:IsA("BasePart") then
-						local dist = if myRoot then (hrp.Position - myRoot.Position).Magnitude else 0
-						table.insert(activePlayers, { Part = hrp, Text = string.format("%s (%.0fm)", plr.DisplayName, dist) })
-					end
-				end
-			end
-		end
-		for i, entry in ipairs(activePlayers) do
-			local bb = playerPool[i]
-			if not bb then
-				bb = createPlayerBillboard()
-				playerPool[i] = bb
-			end
-			bb.Adornee = entry.Part
-			bb.Enabled = true
-			local lbl = bb:FindFirstChild("Label")
-			if lbl and lbl:IsA("TextLabel") then
-				lbl.Text = entry.Text
-			end
-		end
-		for i = #activePlayers + 1, #playerPool do
-			playerPool[i].Enabled = false
-			playerPool[i].Adornee = nil
-		end
-	end
-
-	function EspRenderer.Destroy()
-		folder:Destroy()
-		table.clear(eggPool)
-		table.clear(playerPool)
-	end
+local function 스니퍼끄기()
+    if not 스니퍼원본 then return end
+    pcall(function()
+        setreadonly(스니퍼메타, false)
+        스니퍼메타.__namecall = 스니퍼원본
+        setreadonly(스니퍼메타, true)
+    end)
+    스니퍼원본, 스니퍼메타 = nil, nil
+    알림("스니퍼 꺼짐", Color3.fromRGB(180, 180, 190))
 end
 
-local TracerRenderer = {}
-do
-	local layer = Instance.new("Frame")
-	layer.Name = "TracerLayer"
-	layer.Size = UDim2.fromScale(1, 1)
-	layer.BackgroundTransparency = 1
-	layer.Parent = playerGui
-	local pool: { Frame } = {}
-	local conn: RBXScriptConnection? = nil
+---------------------------------------------------------------------------
+-- 기능 레지스트리
+---------------------------------------------------------------------------
+local 기능 = {}
+local function 등록(항목) table.insert(기능, 항목) end
 
-	local function ensure(index: number): Frame
-		local f = pool[index]
-		if not f then
-			f = Instance.new("Frame")
-			f.AnchorPoint = Vector2.new(0.5, 0.5)
-			f.BackgroundColor3 = Color3.fromRGB(255, 220, 120)
-			f.BorderSizePixel = 0
-			f.ZIndex = 2
-			f.Visible = false
-			f.Parent = layer
-			pool[index] = f
-		end
-		return f
-	end
+-- 시각 탭
+등록({ 종류 = "소제목", 구역 = 1, 이름 = "ESP" })
+등록({ 종류 = "토글", 구역 = 1, 이름 = "플레이어 ESP (거리/체력)", 키 = "esp",
+    켜짐 = function() for _, p in ipairs(플레이어:GetPlayers()) do esp추가(p) end end,
+    꺼짐 = function() 정리(허브.esp) end })
+등록({ 종류 = "토글", 구역 = 1, 이름 = "발전기 ESP", 키 = "발전기esp",
+    켜짐 = function()
+        for _, d in ipairs(월드:GetDescendants()) do
+            if d:IsA("BasePart") and d.Name:lower():find("generator") then
+                부품표시(d, Color3.fromRGB(255, 215, 60), "발전기", 허브.발전기esp)
+            end
+        end
+    end,
+    꺼짐 = function() 정리(허브.발전기esp) end })
+등록({ 종류 = "토글", 구역 = 1, 이름 = "탈출구 ESP", 키 = "탈출구esp",
+    켜짐 = function()
+        for _, d in ipairs(월드:GetDescendants()) do
+            if d:IsA("BasePart") and (d.Name:lower():find("exit") or d.Name:lower():find("escape")) then
+                부품표시(d, Color3.fromRGB(80, 220, 255), "탈출구", 허브.탈출구esp)
+            end
+        end
+    end,
+    꺼짐 = function() 정리(허브.탈출구esp) end })
+등록({ 종류 = "토글", 구역 = 1, 이름 = "아이템 ESP", 키 = "아이템esp",
+    켜짐 = function()
+        for _, d in ipairs(월드:GetDescendants()) do
+            if d:IsA("BasePart") then
+                local n = d.Name:lower()
+                if n:find("medkit") or n:find("item") or n:find("flashlight") or n:find("key") then
+                    부품표시(d, Color3.fromRGB(180, 255, 180), d.Name, 허브.아이템esp)
+                end
+            end
+        end
+    end,
+    꺼짐 = function() 정리(허브.아이템esp) end })
 
-	local function render()
-		local cfg = ConfigManager.Get()
-		local cam = Workspace.CurrentCamera
-		if not cfg.TracerEsp or not cam then
-			for _, f in ipairs(pool) do
-				f.Visible = false
-			end
-			return
-		end
-		local center = Vector2.new(cam.ViewportSize.X / 2, cam.ViewportSize.Y / 2)
-		local shown = 0
-		for _, egg in ipairs(WorldScanner.ScanEggs()) do
-			if shown >= cfg.TracerLimit then
-				break
-			end
-			local pos, onScreen = cam:WorldToViewportPoint(egg.Part.Position)
-			if onScreen then
-				shown += 1
-				local target = Vector2.new(pos.X, pos.Y)
-				local delta = target - center
-				local frame = ensure(shown)
-				frame.Visible = true
-				frame.Size = UDim2.fromOffset(delta.Magnitude, 1)
-				frame.Position = UDim2.fromOffset(center.X + delta.X / 2, center.Y + delta.Y / 2)
-				frame.Rotation = math.deg(math.atan2(delta.Y, delta.X))
-				frame.BackgroundColor3 = RARITY_COLORS[egg.Rarity] or Color3.fromRGB(255, 220, 120)
-			end
-		end
-		for i = shown + 1, #pool do
-			pool[i].Visible = false
-		end
-	end
+등록({ 종류 = "소제목", 구역 = 1, 이름 = "정보" })
+등록({ 종류 = "토글", 구역 = 1, 이름 = "소리 ESP", 키 = "소리esp", 꺼짐 = function() 정리(허브.소리esp) end })
+등록({ 종류 = "토글", 구역 = 1, 이름 = "위험 경보", 키 = "위험경보" })
+등록({ 종류 = "토글", 구역 = 1, 이름 = "킬러 추적 화살표", 키 = "추적화살표" })
+등록({ 종류 = "토글", 구역 = 1, 이름 = "역할 / 스탯 뷰어", 키 = "역할뷰어" })
+등록({ 종류 = "패널", 구역 = 1, 이름 = "뷰어", 키 = "역할뷰어" })
+등록({ 종류 = "토글", 구역 = 1, 이름 = "발전기 진행도", 키 = "발전기진행도" })
+등록({ 종류 = "패널", 구역 = 1, 이름 = "진행도", 키 = "발전기진행도" })
 
-	function TracerRenderer.Start()
-		if conn then
-			return
-		end
-		conn = RunService.RenderStepped:Connect(render)
-	end
+등록({ 종류 = "소제목", 구역 = 1, 이름 = "렌더링" })
+등록({ 종류 = "토글", 구역 = 1, 이름 = "풀브라이트", 키 = "풀브라이트" })
+등록({ 종류 = "토글", 구역 = 1, 이름 = "엑스레이 벽 투시", 키 = "엑스레이" })
+등록({ 종류 = "토글", 구역 = 1, 이름 = "FPS 부스트 (저사양)", 키 = "fps부스트" })
+등록({ 종류 = "슬라이더", 구역 = 1, 이름 = "FOV", 키 = "fov", 최소 = 40, 최대 = 120, 단위 = 10 })
+등록({ 종류 = "슬라이더", 구역 = 1, 이름 = "카메라 줌 거리", 키 = "줌거리", 최소 = 12, 최대 = 400, 단위 = 20 })
+등록({ 종류 = "토글", 구역 = 1, 이름 = "프리캠", 키 = "프리캠" })
 
-	function TracerRenderer.Stop()
-		if conn then
-			conn:Disconnect()
-			conn = nil
-		end
-		for _, f in ipairs(pool) do
-			f.Visible = false
-		end
-	end
+-- 이동 탭
+등록({ 종류 = "소제목", 구역 = 2, 이름 = "이동" })
+등록({ 종류 = "슬라이더", 구역 = 2, 이름 = "속도", 키 = "속도값", 최소 = 16, 최대 = 200, 단위 = 5 })
+등록({ 종류 = "토글", 구역 = 2, 이름 = "속도 적용", 키 = "속도" })
+등록({ 종류 = "토글", 구역 = 2, 이름 = "무한 점프", 키 = "무한점프" })
+등록({ 종류 = "토글", 구역 = 2, 이름 = "플라이 (모바일: 퀵바 사용)", 키 = "플라이" })
+등록({ 종류 = "토글", 구역 = 2, 이름 = "노클립", 키 = "노클립" })
+등록({ 종류 = "토글", 구역 = 2, 이름 = "오토 닷지", 키 = "오토닷지" })
+등록({ 종류 = "토글", 구역 = 2, 이름 = "플링 (회전)", 키 = "플링" })
+등록({ 종류 = "토글", 구역 = 2, 이름 = "스턴 해제", 키 = "스턴해제" })
 
-	function TracerRenderer.Destroy()
-		TracerRenderer.Stop()
-		layer:Destroy()
-	end
+등록({ 종류 = "소제목", 구역 = 2, 이름 = "터치 순간이동" })
+등록({ 종류 = "토글", 구역 = 2, 이름 = "화면 터치로 이동", 키 = "터치텔포" })
+등록({ 종류 = "슬라이더", 구역 = 2, 이름 = "최대 거리", 키 = "텔포거리", 최소 = 10, 최대 = 300, 단위 = 10 })
+
+등록({ 종류 = "소제목", 구역 = 2, 이름 = "텔레포트" })
+등록({ 종류 = "버튼", 구역 = 2, 이름 = "현재 위치 저장", 실행 = function()
+    허브.저장위치 = 루트() and 루트().CFrame
+    알림("위치 저장됨", Color3.fromRGB(120, 220, 140))
+end })
+등록({ 종류 = "버튼", 구역 = 2, 이름 = "저장 위치로 복귀", 실행 = function()
+    if 허브.저장위치 and 루트() then 루트().CFrame = 허브.저장위치 end
+end })
+등록({ 종류 = "버튼", 구역 = 2, 이름 = "발전기로", 실행 = function()
+    local g = 근처탐색("generator")
+    if g and 루트() then 루트().CFrame = g.CFrame * CFrame.new(0, 3, 0) end
+end })
+등록({ 종류 = "버튼", 구역 = 2, 이름 = "탈출구로", 실행 = function()
+    local e = 근처탐색("exit") or 근처탐색("escape")
+    if e and 루트() then 루트().CFrame = e.CFrame * CFrame.new(0, 3, 0) end
+end })
+등록({ 종류 = "버튼", 구역 = 2, 이름 = "킬러에게", 실행 = function()
+    local k = 킬러찾기()
+    local t = k and k.Character and k.Character:FindFirstChild("HumanoidRootPart")
+    if t and 루트() then 루트().CFrame = t.CFrame * CFrame.new(0, 0, 4) end
+end })
+등록({ 종류 = "버튼", 구역 = 2, 이름 = "가장 가까운 생존자에게", 실행 = function()
+    local r, 최단, 대상 = 루트(), math.huge
+    if not r then return end
+    for _, p in ipairs(플레이어:GetPlayers()) do
+        if p ~= 나 and not 킬러인가(p) and p.Character then
+            local t = p.Character:FindFirstChild("HumanoidRootPart")
+            if t then
+                local d = (t.Position - r.Position).Magnitude
+                if d < 최단 then 최단, 대상 = d, t end
+            end
+        end
+    end
+    if 대상 then 루트().CFrame = 대상.CFrame * CFrame.new(0, 0, 3) end
+end })
+
+-- 생존자 탭
+등록({ 종류 = "소제목", 구역 = 3, 이름 = "체력", 색 = Color3.fromRGB(120, 255, 170) })
+등록({ 종류 = "버튼", 구역 = 3, 이름 = "풀피 회복 (즉시)", 실행 = function()
+    풀피()
+    알림("풀피 회복", Color3.fromRGB(120, 255, 170))
+end })
+등록({ 종류 = "토글", 구역 = 3, 이름 = "자동 체력 회복", 키 = "자동회복" })
+등록({ 종류 = "토글", 구역 = 3, 이름 = "신모드 (체력 고정)", 키 = "신모드" })
+
+등록({ 종류 = "소제목", 구역 = 3, 이름 = "생존자", 색 = Color3.fromRGB(90, 230, 130) })
+등록({ 종류 = "토글", 구역 = 3, 이름 = "무한 스태미나", 키 = "스태미나" })
+등록({ 종류 = "토글", 구역 = 3, 이름 = "자동 발전기 수리", 키 = "자동수리" })
+등록({ 종류 = "토글", 구역 = 3, 이름 = "자동 방어", 키 = "자동방어" })
+등록({ 종류 = "토글", 구역 = 3, 이름 = "자동 탈출", 키 = "자동탈출" })
+등록({ 종류 = "토글", 구역 = 3, 이름 = "자동 상호작용 / 아이템", 키 = "자동상호작용" })
+등록({ 종류 = "토글", 구역 = 3, 이름 = "디버프 무효 (블라인드/둔화)", 키 = "디버프무효" })
+등록({ 종류 = "토글", 구역 = 3, 이름 = "준무적 (피격 복구)", 키 = "준무적" })
+등록({ 종류 = "토글", 구역 = 3, 이름 = "낙하 피해 무시", 키 = "무낙하뎀" })
+
+-- 킬러 탭
+등록({ 종류 = "소제목", 구역 = 4, 이름 = "킬러", 색 = Color3.fromRGB(255, 100, 100) })
+등록({ 종류 = "슬라이더", 구역 = 4, 이름 = "오라 사거리", 키 = "오라사거리", 최소 = 6, 최대 = 40, 단위 = 2 })
+등록({ 종류 = "토글", 구역 = 4, 이름 = "히트 오라", 키 = "히트오라" })
+등록({ 종류 = "토글", 구역 = 4, 이름 = "에임 어시스트", 키 = "에임어시스트" })
+등록({ 종류 = "슬라이더", 구역 = 4, 이름 = "히트박스 크기", 키 = "히트박스크기", 최소 = 2, 최대 = 20, 단위 = 1 })
+등록({ 종류 = "토글", 구역 = 4, 이름 = "히트박스 확장", 키 = "히트박스" })
+등록({ 종류 = "토글", 구역 = 4, 이름 = "스킬 연사 (쿨 무시)", 키 = "스킬연사" })
+
+등록({ 종류 = "소제목", 구역 = 4, 이름 = "올킬 (본인 제외)", 색 = Color3.fromRGB(255, 80, 80) })
+등록({ 종류 = "버튼", 구역 = 4, 이름 = "전체 올킬 (즉시)", 실행 = function() 올킬실행() end })
+등록({ 종류 = "토글", 구역 = 4, 이름 = "올킬 자동 반복", 키 = "올킬자동" })
+등록({ 종류 = "슬라이더", 구역 = 4, 이름 = "반복 간격 (x0.1초)", 키 = "올킬간격", 최소 = 1, 최대 = 50, 단위 = 1 })
+등록({ 종류 = "토글", 구역 = 4, 이름 = "공격 리모트 사용", 키 = "올킬리모트" })
+등록({ 종류 = "토글", 구역 = 4, 이름 = "체력 0 폴백", 키 = "올킬체력" })
+등록({ 종류 = "토글", 구역 = 4, 이름 = "무기 휘두르기", 키 = "올킬도구" })
+등록({ 종류 = "토글", 구역 = 4, 이름 = "대상에게 붙기", 키 = "올킬텔포" })
+등록({ 종류 = "버튼", 구역 = 4, 이름 = "공격 리모트 진단 (콘솔)", 실행 = function()
+    local 목록 = 공격리모트수집()
+    for _, ev in ipairs(목록) do print("[올킬후보] " .. ev:GetFullName()) end
+    알림(("%d개 후보 출력 (콘솔)"):format(#목록), Color3.fromRGB(255, 180, 100))
+end })
+
+-- 머니 탭
+등록({ 종류 = "소제목", 구역 = 5, 이름 = "재화", 색 = Color3.fromRGB(255, 220, 90) })
+등록({ 종류 = "패널", 구역 = 5, 이름 = "재화", 키 = "재화상자", 항상 = true })
+등록({ 종류 = "버튼", 구역 = 5, 이름 = "재화 스캔", 실행 = function()
+    table.clear(허브.재화)
+    local 줄들 = {}
+    local 키워드 = { "money", "cash", "coin", "gem", "token", "point", "credit", "gold", "shard", "relic" }
+    for _, c in ipairs({ 나, 나.Character, 복제저장소 }) do
+        if c then
+            for _, v in ipairs(c:GetDescendants()) do
+                if v:IsA("NumberValue") or v:IsA("IntValue") or v:IsA("StringValue") then
+                    local n = v.Name:lower()
+                    for _, k in ipairs(키워드) do
+                        if n:find(k) then
+                            table.insert(허브.재화, v)
+                            table.insert(줄들, ("%s = %s"):format(v:GetFullName(), tostring(v.Value)))
+                            break
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if 허브.재화상자 then
+        허브.재화상자.Text = #줄들 > 0 and table.concat(줄들, "\n") or "재화 값을 못 찾음"
+    end
+    알림(("%d개 발견"):format(#줄들), Color3.fromRGB(255, 220, 90))
+end })
+등록({ 종류 = "슬라이더", 구역 = 5, 이름 = "동결 값", 키 = "동결값", 최소 = 1000, 최대 = 9999999, 단위 = 50000 })
+등록({ 종류 = "토글", 구역 = 5, 이름 = "통화 동결", 키 = "통화동결" })
+등록({ 종류 = "버튼", 구역 = 5, 이름 = "지금 전부 최대치로", 실행 = function()
+    for _, v in ipairs(허브.재화) do pcall(function() v.Value = 허브.설정.동결값 end) end
+end })
+
+등록({ 종류 = "소제목", 구역 = 5, 이름 = "리모트 인자 변조", 색 = Color3.fromRGB(255, 150, 90) })
+등록({ 종류 = "입력", 구역 = 5, 이름 = "리모트 이름", 키 = "리모트이름", 안내 = "예: Buy" })
+등록({ 종류 = "입력", 구역 = 5, 이름 = "인자", 키 = "리모트인자", 안내 = "예: item1, -100" })
+등록({ 종류 = "버튼", 구역 = 5, 이름 = "한 번 전송", 실행 = function()
+    local r = 리모트찾기(허브.설정.리모트이름)
+    if not r then return 알림("리모트 못 찾음", Color3.fromRGB(255, 120, 120)) end
+    local 인자 = 인자해석(허브.설정.리모트인자)
+    if r:IsA("RemoteEvent") then r:FireServer(table.unpack(인자))
+    else r:InvokeServer(table.unpack(인자)) end
+    알림("전송: " .. r.Name, Color3.fromRGB(255, 180, 100))
+end })
+등록({ 종류 = "토글", 구역 = 5, 이름 = "리모트 연사", 키 = "리모트연사" })
+등록({ 종류 = "토글", 구역 = 5, 이름 = "자동 구매 스팸", 키 = "자동구매" })
+등록({ 종류 = "버튼", 구역 = 5, 이름 = "상점 리모트 탐색", 실행 = function()
+    local 키워드 = { "buy", "purchase", "shop", "coin", "cash", "money", "gem", "sell", "reward", "claim" }
+    local 개수 = 0
+    for _, d in ipairs(복제저장소:GetDescendants()) do
+        if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
+            local n = d.Name:lower()
+            for _, k in ipairs(키워드) do
+                if n:find(k) then print("[베니스] 후보: " .. d:GetFullName()) 개수 += 1 break end
+            end
+        end
+    end
+    알림(("%d개 후보 (콘솔 확인)"):format(개수), Color3.fromRGB(255, 180, 100))
+end })
+
+-- 서버 탭
+등록({ 종류 = "소제목", 구역 = 6, 이름 = "네트워크", 색 = Color3.fromRGB(200, 160, 255) })
+등록({ 종류 = "토글", 구역 = 6, 이름 = "AFK 방지", 키 = "afk방지" })
+등록({ 종류 = "토글", 구역 = 6, 이름 = "애니메이션 캔슬", 키 = "애니캔슬" })
+등록({ 종류 = "토글", 구역 = 6, 이름 = "리모트 스팸 (렉)", 키 = "리모트스팸" })
+등록({ 종류 = "토글", 구역 = 6, 이름 = "서버 크래셔", 키 = "크래셔" })
+등록({ 종류 = "토글", 구역 = 6, 이름 = "페이크 렉 (디싱크)", 키 = "페이크렉" })
+등록({ 종류 = "토글", 구역 = 6, 이름 = "트랩 무력화", 키 = "트랩무력화" })
+
+등록({ 종류 = "소제목", 구역 = 6, 이름 = "채팅", 색 = Color3.fromRGB(150, 220, 255) })
+등록({ 종류 = "입력", 구역 = 6, 이름 = "채팅 내용", 키 = "채팅내용", 안내 = "보낼 메시지" })
+등록({ 종류 = "토글", 구역 = 6, 이름 = "자동 채팅 (10초)", 키 = "자동채팅" })
+등록({ 종류 = "토글", 구역 = 6, 이름 = "채팅 스팸", 키 = "채팅스팸" })
+
+-- 도구 탭
+등록({ 종류 = "소제목", 구역 = 7, 이름 = "창", 색 = Color3.fromRGB(180, 200, 255) })
+등록({ 종류 = "버튼", 구역 = 7, 이름 = "창 위치 초기화", 실행 = function()
+    if 허브.접힘 then 허브.접기적용(false) end
+    본체.Position = UDim2.fromOffset(24, 60)
+    본체.Visible = true
+    gui.Enabled = true
+    알림("창 위치 초기화", Color3.fromRGB(180, 200, 255))
+end })
+
+등록({ 종류 = "소제목", 구역 = 7, 이름 = "스킨", 색 = Color3.fromRGB(255, 200, 120) })
+등록({ 종류 = "버튼", 구역 = 7, 이름 = "스킨 목록 스캔", 실행 = function()
+    local 목록 = 스킨목록수집(true)
+    local 줄들 = {}
+    for i, 이름 in ipairs(목록) do
+        table.insert(줄들, ("%d. %s"):format(i, 이름))
+    end
+    if 허브.위젯.스킨목록 then
+        허브.위젯.스킨목록.Text = #줄들 > 0 and table.concat(줄들, "\n") or "스킨 목록 못 찾음"
+    end
+    for _, 이름 in ipairs(목록) do print("[스킨] " .. 이름) end
+    알림(("%d개 스킨 발견"):format(#목록), Color3.fromRGB(255, 200, 120))
+end })
+등록({ 종류 = "패널", 구역 = 7, 이름 = "스킨 목록", 키 = "스킨목록" })
+등록({ 종류 = "입력", 구역 = 7, 이름 = "스킨 이름", 키 = "스킨이름", 안내 = "예: 1x1x1x1" })
+등록({ 종류 = "버튼", 구역 = 7, 이름 = "입력한 스킨 장착 시도", 실행 = function()
+    local 개수 = 스킨장비시도(허브.설정.스킨이름)
+    알림(("%s → 리모트 %d개 시도"):format(허브.설정.스킨이름, 개수 or 0), Color3.fromRGB(255, 200, 120))
+end })
+등록({ 종류 = "버튼", 구역 = 7, 이름 = "모든 스킨 해금 시도", 실행 = function() 스킨전체시도() end })
+등록({ 종류 = "토글", 구역 = 7, 이름 = "전체 스킨 순차 장착", 키 = "스킨자동" })
+등록({ 종류 = "버튼", 구역 = 7, 이름 = "스킨 리모트 진단 (콘솔)", 실행 = function()
+    local 목록 = 스킨리모트수집()
+    for _, ev in ipairs(목록) do print("[스킨후보] " .. ev:GetFullName()) end
+    알림(("%d개 후보 출력 (콘솔)"):format(#목록), Color3.fromRGB(255, 200, 120))
+end })
+등록({ 종류 = "토글", 구역 = 7, 이름 = "리모트 스니퍼 (로그)", 키 = "스니퍼" })
+
+등록({ 종류 = "소제목", 구역 = 7, 이름 = "키 설정" })
+등록({ 종류 = "버튼", 구역 = 7, 이름 = "방어 키 변경 (현재: F)", 키표시 = "방어키", 실행 = function()
+    허브.키대기 = "방어키"
+    알림("키를 누르세요", Color3.fromRGB(150, 200, 255))
+end })
+등록({ 종류 = "버튼", 구역 = 7, 이름 = "상호작용 키 변경 (현재: E)", 키표시 = "상호작용키", 실행 = function()
+    허브.키대기 = "상호작용키"
+    알림("키를 누르세요", Color3.fromRGB(150, 200, 255))
+end })
+
+등록({ 종류 = "소제목", 구역 = 7, 이름 = "진단" })
+등록({ 종류 = "버튼", 구역 = 7, 이름 = "리모트 전체 목록 출력", 실행 = function()
+    local 개수 = 0
+    for _, d in ipairs(복제저장소:GetDescendants()) do
+        if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
+            print(("[베니스] %s : %s"):format(d.ClassName, d:GetFullName()))
+            개수 += 1
+        end
+    end
+    알림(("%d개 출력됨 (콘솔)"):format(개수), Color3.fromRGB(150, 200, 255))
+end })
+등록({ 종류 = "버튼", 구역 = 7, 이름 = "캐릭터 목록 출력", 실행 = function()
+    local k = 복제저장소:FindFirstChild("Killers")
+    if k then for _, c in ipairs(k:GetChildren()) do print("[베니스] 킬러: " .. c.Name) end end
+end })
+등록({ 종류 = "버튼", 구역 = 7, 이름 = "캐릭터 스왑 (첫 킬러)", 실행 = function()
+    local k = 복제저장소:FindFirstChild("Killers")
+    local e = 복제저장소:FindFirstChild("CharChange")
+    if k and e then
+        local 첫 = k:GetChildren()[1]
+        if 첫 then e:FireServer(첫, false) 알림("스왑: " .. 첫.Name) end
+    end
+end })
+등록({ 종류 = "버튼", 구역 = 7, 이름 = "서버 홉 (재접속)", 실행 = function()
+    텔레포트:Teleport(game.PlaceId, 나)
+end })
+등록({ 종류 = "토글", 구역 = 7, 이름 = "자동 재입장 (사망 시)", 키 = "자동재입장" })
+
+등록({ 종류 = "소제목", 구역 = 7, 이름 = "설정" })
+등록({ 종류 = "버튼", 구역 = 7, 이름 = "설정 저장", 실행 = function()
+    설정저장()
+    알림("설정 저장됨", Color3.fromRGB(120, 220, 140))
+end })
+등록({ 종류 = "버튼", 구역 = 7, 이름 = "설정 초기화", 실행 = function()
+    if delfile then pcall(delfile, 허브.저장파일) end
+    알림("저장 파일 삭제 (재실행 시 적용)", Color3.fromRGB(255, 180, 100))
+end })
+
+---------------------------------------------------------------------------
+-- 위젯 생성
+---------------------------------------------------------------------------
+local 글꼴 = Enum.Font.Gotham
+
+local function 위젯생성(항목)
+    local pg = 탭들[항목.구역].페이지
+    local 요소
+
+    if 항목.종류 == "소제목" then
+        요소 = Instance.new("TextLabel")
+        요소.Size = UDim2.new(1, 0, 0, 18)
+        요소.BackgroundTransparency = 1
+        요소.Text = "— " .. 항목.이름
+        요소.TextColor3 = 항목.색 or Color3.fromRGB(120, 160, 255)
+        요소.Font = 글꼴
+        요소.TextSize = 10
+        요소.TextXAlignment = Enum.TextXAlignment.Left
+        요소.Parent = pg
+
+    elseif 항목.종류 == "토글" then
+        요소 = Instance.new("TextButton")
+        요소.Size = UDim2.new(1, 0, 0, 26)
+        요소.BackgroundColor3 = Color3.fromRGB(32, 32, 40)
+        요소.TextColor3 = Color3.fromRGB(196, 196, 204)
+        요소.Font = 글꼴
+        요소.TextSize = 10
+        요소.TextXAlignment = Enum.TextXAlignment.Left
+        요소.Text = "  " .. 항목.이름
+        요소.AutoButtonColor = false
+        요소.Parent = pg
+        Instance.new("UICorner", 요소).CornerRadius = UDim.new(0, 5)
+        허브.위젯[항목.키] = 요소
+
+        요소.MouseButton1Click:Connect(function()
+            허브.설정[항목.키] = not 허브.설정[항목.키]
+            허브.위젯동기화(항목.키)
+            if 허브.설정[항목.키] then
+                if 항목.켜짐 then pcall(항목.켜짐) end
+            else
+                if 항목.꺼짐 then pcall(항목.꺼짐) end
+            end
+            설정저장()
+        end)
+
+    elseif 항목.종류 == "슬라이더" then
+        요소 = Instance.new("Frame")
+        요소.Size = UDim2.new(1, 0, 0, 26)
+        요소.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+        요소.Parent = pg
+        Instance.new("UICorner", 요소).CornerRadius = UDim.new(0, 5)
+
+        local 마이너스 = Instance.new("TextButton")
+        마이너스.Size = UDim2.fromOffset(24, 26)
+        마이너스.BackgroundColor3 = Color3.fromRGB(44, 44, 54)
+        마이너스.Text = "-"
+        마이너스.Font = 글꼴
+        마이너스.TextSize = 12
+        마이너스.TextColor3 = Color3.fromRGB(220, 220, 230)
+        마이너스.Parent = 요소
+        Instance.new("UICorner", 마이너스).CornerRadius = UDim.new(0, 5)
+
+        local 플러스 = 마이너스:Clone()
+        플러스.Position = UDim2.new(1, -24, 0, 0)
+        플러스.Text = "+"
+        플러스.Parent = 요소
+
+        local 표시 = Instance.new("TextLabel")
+        표시.Size = UDim2.new(1, -56, 1, 0)
+        표시.Position = UDim2.fromOffset(28, 0)
+        표시.BackgroundTransparency = 1
+        표시.Font = 글꼴
+        표시.TextSize = 10
+        표시.TextColor3 = Color3.fromRGB(190, 190, 200)
+        표시.TextXAlignment = Enum.TextXAlignment.Left
+        표시.Text = "  " .. 항목.이름 .. ": " .. tostring(허브.설정[항목.키])
+        표시.Parent = 요소
+        허브.위젯[항목.키] = 표시
+
+        local function 조정(d)
+            허브.설정[항목.키] = math.clamp(허브.설정[항목.키] + d, 항목.최소, 항목.최대)
+            표시.Text = "  " .. 항목.이름 .. ": " .. tostring(허브.설정[항목.키])
+            설정저장()
+        end
+        마이너스.MouseButton1Click:Connect(function() 조정(-항목.단위) end)
+        플러스.MouseButton1Click:Connect(function() 조정(항목.단위) end)
+
+    elseif 항목.종류 == "버튼" then
+        요소 = Instance.new("TextButton")
+        요소.Size = UDim2.new(1, 0, 0, 26)
+        요소.BackgroundColor3 = Color3.fromRGB(52, 46, 96)
+        요소.TextColor3 = Color3.fromRGB(215, 210, 255)
+        요소.Font = 글꼴
+        요소.TextSize = 10
+        요소.Text = 항목.이름
+        요소.Parent = pg
+        Instance.new("UICorner", 요소).CornerRadius = UDim.new(0, 5)
+        if 항목.키표시 then 허브.위젯[항목.키표시] = 요소 end
+        요소.MouseButton1Click:Connect(function()
+            pcall(function() 항목.실행(요소) end)
+        end)
+
+    elseif 항목.종류 == "입력" then
+        요소 = Instance.new("TextBox")
+        요소.Size = UDim2.new(1, 0, 0, 26)
+        요소.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
+        요소.TextColor3 = Color3.fromRGB(200, 230, 200)
+        요소.PlaceholderText = 항목.안내
+        요소.PlaceholderColor3 = Color3.fromRGB(100, 100, 112)
+        요소.Font = Enum.Font.Code
+        요소.TextSize = 10
+        요소.Text = 허브.설정[항목.키] or ""
+        요소.Parent = pg
+        Instance.new("UICorner", 요소).CornerRadius = UDim.new(0, 5)
+        요소.FocusLost:Connect(function()
+            허브.설정[항목.키] = 요소.Text
+            설정저장()
+        end)
+
+    elseif 항목.종류 == "패널" then
+        요소 = Instance.new("TextBox")
+        요소.Size = UDim2.new(1, 0, 0, 100)
+        요소.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
+        요소.TextColor3 = Color3.fromRGB(170, 220, 180)
+        요소.Font = Enum.Font.Code
+        요소.TextSize = 10
+        요소.TextXAlignment = Enum.TextXAlignment.Left
+        요소.TextYAlignment = Enum.TextYAlignment.Top
+        요소.Multiline = true
+        요소.TextEditable = false
+        요소.Text = 항목.이름 .. " 대기"
+        요소.Parent = pg
+        Instance.new("UICorner", 요소).CornerRadius = UDim.new(0, 5)
+        허브.위젯[항목.키] = 요소
+        if 항목.키 == "재화상자" then 허브.재화상자 = 요소 end
+    end
+
+    if 요소 then
+        요소:SetAttribute("검색어", 항목.이름)
+        table.insert(허브.해제, function() pcall(function() 요소:Destroy() end) end)
+    end
 end
 
--- ============================================================================
--- 10. 서버
--- ============================================================================
-
-local ServerUtil = {}
-do
-	function ServerUtil.Hop()
-		Util.Toast("새 서버를 찾는 중...", Color3.fromRGB(120, 200, 255))
-		local ok = pcall(function()
-			local url = string.format("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100", game.PlaceId)
-			local data = HttpService:JSONDecode(game:HttpGet(url))
-			for _, server in ipairs(data.data or {}) do
-				if server.playing < server.maxPlayers and server.id ~= game.JobId then
-					TeleportService:TeleportToPlaceInstance(game.PlaceId, server.id, localPlayer)
-					return
-				end
-			end
-			TeleportService:Teleport(game.PlaceId, localPlayer)
-		end)
-		if not ok then
-			TeleportService:Teleport(game.PlaceId, localPlayer)
-		end
-	end
-
-	function ServerUtil.Rejoin()
-		TeleportService:Teleport(game.PlaceId, localPlayer)
-	end
-
-	function ServerUtil.PlayerCount(): string
-		return string.format("%d/%d", #Players:GetPlayers(), Players.MaxPlayers)
-	end
+허브.위젯동기화 = function(키)
+    local w = 허브.위젯[키]
+    if not w or not w:IsA("TextButton") then return end
+    local 켜짐 = 허브.설정[키]
+    w.BackgroundColor3 = 켜짐 and Color3.fromRGB(40, 112, 66) or Color3.fromRGB(32, 32, 40)
+    w.Text = (켜짐 and "  ✓ " or "  ") .. (w:GetAttribute("검색어") or "")
 end
 
--- ============================================================================
--- 11. UI (단일 페이지)
--- ============================================================================
-
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "EggEngineGui_KR"
-screenGui.ResetOnSpawn = false
-screenGui.IgnoreGuiInset = true
-screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-screenGui.DisplayOrder = 999
-
-local function attachGuiRoot(gui: ScreenGui)
-	gui.Parent = playerGui
-	if typeof((gethui :: any)) == "function" then
-		local ok, customParent = pcall(function()
-			return (gethui :: any)()
-		end)
-		if ok and typeof(customParent) == "Instance" and customParent:IsA("Instance") then
-			if pcall(function()
-				gui.Parent = customParent
-			end) then
-				return
-			end
-		end
-	end
-	pcall(function()
-		gui.Parent = CoreGui
-	end)
-	if not gui.Parent then
-		gui.Parent = playerGui
-	end
+for _, 항목 in ipairs(기능) do
+    pcall(위젯생성, 항목)
 end
 
-attachGuiRoot(screenGui)
-
-local launcher = Instance.new("TextButton")
-launcher.Name = "EngineLauncher"
-launcher.Size = UDim2.fromOffset(104, 26)
-launcher.Position = UDim2.fromOffset(24, 54)
-launcher.BackgroundColor3 = ACCENT
-launcher.BackgroundTransparency = 0.05
-launcher.TextColor3 = Color3.new(1, 1, 1)
-launcher.Font = Enum.Font.GothamBold
-launcher.TextSize = 12
-launcher.Text = "알 엔진 열기"
-launcher.BorderSizePixel = 0
-launcher.Visible = true
-launcher.ZIndex = 20
-launcher.Parent = screenGui
-Instance.new("UICorner", launcher).CornerRadius = UDim.new(0, 6)
-
-local panel: Frame
-local setMinimized: (boolean) -> ()
-local ensureOnScreen: () -> ()
-
-local threatHudFrame = Instance.new("Frame")
-threatHudFrame.Size = UDim2.fromOffset(230, 44)
-threatHudFrame.Position = UDim2.new(0.5, -115, 0, 12)
-threatHudFrame.BackgroundColor3 = Color3.fromRGB(18, 21, 29)
-threatHudFrame.BackgroundTransparency = 0.14
-threatHudFrame.BorderSizePixel = 0
-threatHudFrame.Visible = true
-threatHudFrame.ZIndex = 3
-threatHudFrame.Parent = screenGui
-Instance.new("UICorner", threatHudFrame).CornerRadius = UDim.new(0, 8)
-local threatStroke = Instance.new("UIStroke")
-threatStroke.Color = ACCENT
-threatStroke.Parent = threatHudFrame
-local threatHudLabel = Instance.new("TextLabel")
-threatHudLabel.Size = UDim2.new(1, -12, 1, 0)
-threatHudLabel.Position = UDim2.fromOffset(6, 0)
-threatHudLabel.BackgroundTransparency = 1
-threatHudLabel.Font = Enum.Font.GothamBold
-threatHudLabel.TextSize = 11
-threatHudLabel.TextColor3 = Color3.fromRGB(232, 238, 248)
-threatHudLabel.TextWrapped = true
-threatHudLabel.Text = "타겟: - | 근접: -"
-threatHudLabel.Parent = threatHudFrame
-
-panel = Instance.new("Frame")
-panel.Name = "MainPanel"
-panel.Size = UDim2.fromOffset(352, 520)
-panel.Position = UDim2.fromOffset(24, 88)
-panel.BackgroundColor3 = Color3.fromRGB(17, 19, 25)
-panel.BackgroundTransparency = DEFAULT_CONFIG.GuiOpacity
-panel.BorderSizePixel = 0
-panel.Active = true
-panel.Visible = true
-panel.ZIndex = 10
-panel.Parent = screenGui
-Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 8)
-local panelStroke = Instance.new("UIStroke")
-panelStroke.Color = ACCENT
-panelStroke.Parent = panel
-
-local uiScale = Instance.new("UIScale")
-uiScale.Scale = DEFAULT_CONFIG.GuiScale
-uiScale.Parent = panel
-
-function ensureOnScreen()
-	if not panel or not panel.Parent then
-		return
-	end
-	local cam = Workspace.CurrentCamera
-	local viewport = if cam then cam.ViewportSize else Vector2.new(1280, 720)
-	if viewport.X <= 0 or viewport.Y <= 0 then
-		return
-	end
-	local scale = math.max(0.2, uiScale.Scale)
-	local width = panel.AbsoluteSize.X
-	local height = panel.AbsoluteSize.Y
-	if width <= 0 or height <= 0 then
-		width = panel.Size.X.Offset * scale
-		height = panel.Size.Y.Offset * scale
-	end
-	local pos = panel.AbsolutePosition
-	local maxX = math.max(0, viewport.X - width)
-	local maxY = math.max(0, viewport.Y - height)
-	local cx = math.clamp(pos.X, 0, maxX)
-	local cy = math.clamp(pos.Y, 0, maxY)
-	if math.abs(cx - pos.X) > 1 or math.abs(cy - pos.Y) > 1 then
-		panel.Position = UDim2.fromOffset(cx, cy)
-	end
-end
-
-local topBar = Instance.new("Frame")
-topBar.Size = UDim2.new(1, 0, 0, 32)
-topBar.BackgroundColor3 = Color3.fromRGB(27, 31, 41)
-topBar.BorderSizePixel = 0
-topBar.Active = true
-topBar.Parent = panel
-Instance.new("UICorner", topBar).CornerRadius = UDim.new(0, 8)
-
-local statusHeader = Instance.new("TextLabel")
-statusHeader.Size = UDim2.new(1, -72, 1, 0)
-statusHeader.Position = UDim2.fromOffset(10, 0)
-statusHeader.BackgroundTransparency = 1
-statusHeader.Text = "알 엔진 v3.7.2 | 대기"
-statusHeader.TextColor3 = Color3.fromRGB(238, 243, 250)
-statusHeader.TextXAlignment = Enum.TextXAlignment.Left
-statusHeader.Font = Enum.Font.GothamBold
-statusHeader.TextSize = 12
-statusHeader.Parent = topBar
-
-local minBtn = Instance.new("TextButton")
-minBtn.Size = UDim2.fromOffset(26, 22)
-minBtn.Position = UDim2.new(1, -60, 0, 5)
-minBtn.BackgroundColor3 = Color3.fromRGB(46, 52, 66)
-minBtn.Text = "-"
-minBtn.TextColor3 = Color3.new(1, 1, 1)
-minBtn.Font = Enum.Font.GothamBold
-minBtn.TextSize = 14
-minBtn.Parent = topBar
-Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 4)
-
-local closeBtn = Instance.new("TextButton")
-closeBtn.Size = UDim2.fromOffset(26, 22)
-closeBtn.Position = UDim2.new(1, -30, 0, 5)
-closeBtn.BackgroundColor3 = Color3.fromRGB(158, 44, 54)
-closeBtn.Text = "X"
-closeBtn.TextColor3 = Color3.new(1, 1, 1)
-closeBtn.Font = Enum.Font.GothamBold
-closeBtn.TextSize = 12
-closeBtn.Parent = topBar
-Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 4)
-
-local statsLabel = Instance.new("TextLabel")
-statsLabel.Size = UDim2.new(1, -12, 0, 26)
-statsLabel.Position = UDim2.fromOffset(6, 34)
-statsLabel.BackgroundColor3 = Color3.fromRGB(22, 26, 35)
-statsLabel.BackgroundTransparency = 0.15
-statsLabel.TextColor3 = Color3.fromRGB(170, 195, 225)
-statsLabel.Font = Enum.Font.GothamMedium
-statsLabel.TextSize = 11
-statsLabel.Text = "탈취 0 실패 0 희귀 0 | 0분 | -"
-statsLabel.Parent = panel
-Instance.new("UICorner", statsLabel).CornerRadius = UDim.new(0, 5)
-
-local scroll = Instance.new("ScrollingFrame")
-scroll.Size = UDim2.new(1, -12, 1, -66)
-scroll.Position = UDim2.fromOffset(6, 62)
-scroll.BackgroundTransparency = 1
-scroll.ScrollBarThickness = 4
-scroll.ScrollBarImageColor3 = Color3.fromRGB(58, 64, 80)
-scroll.CanvasSize = UDim2.fromOffset(0, 0)
-scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-scroll.Parent = panel
-
-local page = Instance.new("Frame")
-page.Size = UDim2.new(1, -4, 0, 0)
-page.AutomaticSize = Enum.AutomaticSize.Y
-page.BackgroundTransparency = 1
-page.Parent = scroll
-local pageLayout = Instance.new("UIListLayout")
-pageLayout.Padding = UDim.new(0, 5)
-pageLayout.Parent = page
-
-local repainters: { () -> () } = {}
-local tabErrors: { string } = {}
-
-Util.BindToast(screenGui)
-
-local function section(titleText: string)
-	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(1, -6, 0, 20)
-	lbl.BackgroundTransparency = 1
-	lbl.Text = titleText
-	lbl.TextColor3 = Color3.fromRGB(128, 156, 206)
-	lbl.TextXAlignment = Enum.TextXAlignment.Left
-	lbl.Font = Enum.Font.GothamBold
-	lbl.TextSize = 11
-	lbl.Parent = page
-end
-
-local function toggleRow(labelText: string, key: string, onChange: ((boolean) -> ())?)
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, -6, 0, 29)
-	btn.Font = Enum.Font.GothamSemibold
-	btn.TextSize = 12
-	btn.Parent = page
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-	local function paint()
-		local active = (ConfigManager.Get() :: any)[key] == true
-		btn.Text = string.format("%s: %s", labelText, if active then "켜짐" else "꺼짐")
-		btn.BackgroundColor3 = if active then Color3.fromRGB(35, 132, 84) else Color3.fromRGB(33, 37, 47)
-		btn.TextColor3 = Color3.fromRGB(235, 240, 248)
-	end
-	paint()
-	table.insert(repainters, paint)
-	btn.MouseButton1Click:Connect(function()
-		local cur = (ConfigManager.Get() :: any)[key] == true
-		ConfigManager.Set(key, not cur)
-		paint()
-		if onChange then
-			onChange(not cur)
-		end
-	end)
-end
-
-local function cycleRow(prefix: string, options: { string }, getter: () -> string, setter: (string) -> ())
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, -6, 0, 29)
-	btn.BackgroundColor3 = Color3.fromRGB(41, 47, 61)
-	btn.TextColor3 = Color3.fromRGB(236, 241, 250)
-	btn.Font = Enum.Font.GothamSemibold
-	btn.TextSize = 12
-	btn.Parent = page
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-	local function paint()
-		btn.Text = string.format("%s: %s", prefix, labelOf(getter()))
-	end
-	paint()
-	table.insert(repainters, paint)
-	btn.MouseButton1Click:Connect(function()
-		local cur = getter()
-		local nextIndex = 1
-		for i, opt in ipairs(options) do
-			if opt == cur then
-				nextIndex = (i % #options) + 1
-				break
-			end
-		end
-		setter(options[nextIndex])
-		paint()
-	end)
-end
-
-local function sliderRow(labelText: string, min: number, max: number, getter: () -> number, setter: (number) -> ())
-	local holder = Instance.new("Frame")
-	holder.Size = UDim2.new(1, -6, 0, 40)
-	holder.BackgroundColor3 = Color3.fromRGB(33, 37, 47)
-	holder.BorderSizePixel = 0
-	holder.Parent = page
-	Instance.new("UICorner", holder).CornerRadius = UDim.new(0, 6)
-
-	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(1, -16, 0, 17)
-	lbl.Position = UDim2.fromOffset(8, 2)
-	lbl.BackgroundTransparency = 1
-	lbl.Font = Enum.Font.GothamMedium
-	lbl.TextSize = 11
-	lbl.TextColor3 = Color3.fromRGB(222, 230, 242)
-	lbl.TextXAlignment = Enum.TextXAlignment.Left
-	lbl.Parent = holder
-
-	local track = Instance.new("Frame")
-	track.Size = UDim2.new(1, -20, 0, 5)
-	track.Position = UDim2.new(0, 10, 1, -12)
-	track.BackgroundColor3 = Color3.fromRGB(58, 64, 80)
-	track.BorderSizePixel = 0
-	track.Parent = holder
-	Instance.new("UICorner", track).CornerRadius = UDim.new(0, 3)
-
-	local fill = Instance.new("Frame")
-	fill.Size = UDim2.new(0, 0, 1, 0)
-	fill.BackgroundColor3 = ACCENT
-	fill.BorderSizePixel = 0
-	fill.Parent = track
-	Instance.new("UICorner", fill).CornerRadius = UDim.new(0, 3)
-
-	local function paint()
-		local value = getter()
-		lbl.Text = string.format("%s  [%s]", labelText, tostring(math.floor(value)))
-		fill.Size = UDim2.new(math.clamp((value - min) / math.max(1, max - min), 0, 1), 0, 1, 0)
-	end
-	paint()
-	table.insert(repainters, paint)
-
-	local dragging = false
-	local function apply(x: number)
-		local rel = math.clamp((x - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X), 0, 1)
-		setter(math.floor(min + (max - min) * rel + 0.5))
-		paint()
-	end
-
-	track.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			apply(input.Position.X)
-		end
-	end)
-	UserInputService.InputChanged:Connect(function(input)
-		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-			apply(input.Position.X)
-		end
-	end)
-	UserInputService.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = false
-		end
-	end)
-end
-
-local function actionRow(labelText: string, cb: () -> (), color: Color3?)
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, -6, 0, 29)
-	btn.BackgroundColor3 = color or ACCENT_DIM
-	btn.TextColor3 = Color3.new(1, 1, 1)
-	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 12
-	btn.Text = labelText
-	btn.Parent = page
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-	btn.MouseButton1Click:Connect(function()
-		local ok, err = pcall(cb)
-		if not ok then
-			Util.Toast("오류: " .. tostring(err), Color3.fromRGB(255, 130, 130))
-		end
-	end)
-	return btn
-end
-
-local function textRow(placeholder: string, initial: string, onApply: ((string) -> ())?)
-	local box = Instance.new("TextBox")
-	box.Size = UDim2.new(1, -6, 0, 28)
-	box.BackgroundColor3 = Color3.fromRGB(31, 35, 45)
-	box.TextColor3 = Color3.fromRGB(232, 238, 248)
-	box.PlaceholderText = placeholder
-	box.PlaceholderColor3 = Color3.fromRGB(118, 126, 143)
-	box.Text = initial
-	box.Font = Enum.Font.GothamMedium
-	box.TextSize = 12
-	box.ClearTextOnFocus = false
-	box.Parent = page
-	Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
-	if onApply then
-		box.FocusLost:Connect(function()
-			onApply(box.Text)
-		end)
-	end
-	return box
-end
-
--- ═══ 본문 ═══
-local okBuild, buildErr = pcall(function()
-	section("마스터")
-	local fullAuto = false
-	actionRow("풀 파밍 일괄 켜기 / 끄기", function()
-		fullAuto = not fullAuto
-		for _, key in ipairs({ "AutoSteal", "AutoCarryReturn", "AutoPlace", "AutoHatch", "AutoUpgrade", "AutoSell" }) do
-			ConfigManager.Set(key, fullAuto)
-		end
-		for _, paint in ipairs(repainters) do
-			paint()
-		end
-		Util.Toast(if fullAuto then "풀 파밍 활성화" else "풀 파밍 해제", Color3.fromRGB(120, 255, 175))
-	end, Color3.fromRGB(38, 128, 92))
-	toggleRow("알 자동 훔치기", "AutoSteal")
-	toggleRow("기지 자동 복귀", "AutoCarryReturn")
-	toggleRow("자동 보관", "AutoPlace")
-	toggleRow("자동 부화", "AutoHatch")
-	toggleRow("자동 업그레이드 / 훈련", "AutoUpgrade")
-	toggleRow("자동 판매 / 수령", "AutoSell")
-	toggleRow("자동 리버스", "AutoRebirth")
-
-	section("탈취")
-	toggleRow("초고속 프롬프트 연타", "TurboPrompt")
-	toggleRow("즉시 탈취 (텔레포트)", "InstantSteal")
-	toggleRow("시선 고정", "AutoLookTarget")
-	toggleRow("자동 점프", "AutoJump")
-	sliderRow("탈취 사거리", 6, 65, function()
-		return ConfigManager.Get().StealRange
-	end, function(v)
-		ConfigManager.Set("StealRange", v)
-	end)
-	sliderRow("텔레포트 스텝", 1, 10, function()
-		return ConfigManager.Get().TeleportSteps
-	end, function(v)
-		ConfigManager.Set("TeleportSteps", v)
-	end)
-	cycleRow("타겟 우선순위", { "HighestScore", "Nearest", "RarityFilter" }, function()
-		return ConfigManager.Get().TargetMode
-	end, function(v)
-		ConfigManager.Set("TargetMode", v :: TargetMode)
-	end)
-	cycleRow("희귀도 필터", { "All", "Common", "Rare", "Epic", "Mythic", "Secret", "Cosmic" }, function()
-		return ConfigManager.Get().RarityFilter
-	end, function(v)
-		ConfigManager.Set("RarityFilter", v)
-	end)
-	cycleRow("변이 필터", { "All", "Normal", "Gold", "Rainbow", "Silver", "Rift", "Chaos", "Cosmic" }, function()
-		return ConfigManager.Get().MutationFilter
-	end, function(v)
-		ConfigManager.Set("MutationFilter", v)
-	end)
-
-	section("안전")
-	toggleRow("근접 위협 자동 회피", "AutoEvade")
-	toggleRow("안 잡히기 (운반 중 가속)", "AntiCatch")
-	sliderRow("안 잡히기 속도", 20, 180, function()
-		return ConfigManager.Get().AntiCatchSpeed
-	end, function(v)
-		ConfigManager.Set("AntiCatchSpeed", v)
-	end)
-	toggleRow("밤에는 정지", "NightPause")
-	toggleRow("체력 낮으면 정지", "HealthPause")
-	sliderRow("체력 정지 기준(%)", 5, 90, function()
-		return ConfigManager.Get().HealthThreshold
-	end, function(v)
-		ConfigManager.Set("HealthThreshold", v)
-	end)
-	toggleRow("희귀 알 만나면 정지", "RareStop")
-	toggleRow("신 모드", "GodMode", function(active)
-		if active then
-			SafetyController.StartGodMode()
-		else
-			SafetyController.StopGodMode()
-		end
-	end)
-	toggleRow("낙사 방지", "FallGuard")
-	sliderRow("낙사 기준 Y", -300, 50, function()
-		return ConfigManager.Get().FallThreshold
-	end, function(v)
-		ConfigManager.Set("FallThreshold", v)
-	end)
-
-	section("이동 / 물리")
-	cycleRow("이동 모드", { "Pathfind", "MoveTo", "SmoothTween", "Instant" }, function()
-		return ConfigManager.Get().MovementMode
-	end, function(v)
-		ConfigManager.Set("MovementMode", v :: MovementMode)
-	end)
-	sliderRow("Tween 속도", 10, 220, function()
-		return ConfigManager.Get().TweenSpeed
-	end, function(v)
-		ConfigManager.Set("TweenSpeed", v)
-	end)
-	toggleRow("노클립", "Noclip")
-	toggleRow("무한 점프", "InfiniteJump")
-	toggleRow("비행 (WASD / Space / LCtrl)", "FlyEnabled", function(active)
-		if active then
-			FlyController.Enable()
-		else
-			FlyController.Disable()
-		end
-	end)
-	sliderRow("비행 속도", 20, 320, function()
-		return ConfigManager.Get().FlySpeed
-	end, function(v)
-		ConfigManager.Set("FlySpeed", v)
-	end)
-	toggleRow("로컬 이속/점프력 적용", "CustomStatsEnabled", function(active)
-		if active then
-			MovementController.ApplyStats()
-		end
-	end)
-	sliderRow("이속", 16, 320, function()
-		return ConfigManager.Get().WalkSpeed
-	end, function(v)
-		ConfigManager.Set("WalkSpeed", v)
-	end)
-	sliderRow("점프력", 50, 420, function()
-		return ConfigManager.Get().JumpPower
-	end, function(v)
-		ConfigManager.Set("JumpPower", v)
-	end)
-	toggleRow("힙하이트 조정", "HipHeightEnabled", function()
-		SafetyController.ApplyHipHeight()
-	end)
-	sliderRow("힙하이트 값", 0, 120, function()
-		return math.floor(ConfigManager.Get().HipHeight * 10)
-	end, function(v)
-		ConfigManager.Set("HipHeight", v / 10)
-		SafetyController.ApplyHipHeight()
-	end)
-
-	section("기지")
-	actionRow("현재 위치를 기지로 지정", function()
-		local root = MovementController.GetRootPart()
-		if root then
-			ConfigManager.Set("BaseCenter", root.Position)
-			Util.Toast("기지 위치 저장", Color3.fromRGB(120, 255, 160))
-		end
-	end)
-	actionRow("기지로 텔레포트", function()
-		MovementController.NavigateTo(ConfigManager.Get().BaseCenter, true)
-	end)
-	actionRow("가장 좋은 알로 텔레포트", function()
-		local target = WorldScanner.PickBestEgg()
-		if target then
-			MovementController.Teleport(target.Part.Position, ConfigManager.Get().TeleportSteps)
-		else
-			Util.Toast("대상 없음")
-		end
-	end)
-	actionRow("이전 위치로 복귀", function()
-		MovementController.TeleportBack()
-	end)
-
-	section("수량 / 표시 제어")
-	local amountBox = textRow("수량 입력 (숫자)", "", nil)
-	local amountStatus = Instance.new("TextLabel")
-	amountStatus.Size = UDim2.new(1, -6, 0, 26)
-	amountStatus.BackgroundColor3 = Color3.fromRGB(25, 30, 42)
-	amountStatus.TextColor3 = Color3.fromRGB(190, 215, 245)
-	amountStatus.Font = Enum.Font.GothamMedium
-	amountStatus.TextSize = 11
-	amountStatus.Text = "수량: 0 | 대기"
-	amountStatus.Parent = page
-	Instance.new("UICorner", amountStatus).CornerRadius = UDim.new(0, 6)
-	actionRow("적용 (APPLY)", function()
-		local parsed = tonumber(amountBox.Text)
-		if not parsed then
-			amountStatus.Text = "숫자를 입력하세요."
-			return
-		end
-		local amt = math.floor(parsed)
-		ConfigManager.Set("DisplayAmount", amt)
-		local cfg = ConfigManager.Get()
-		amountStatus.Text = string.format("수량: %d | 플러스:%s 프로모:%s", amt,
-			if cfg.RobloxPlus then "ON" else "OFF", if cfg.PlusPromo then "ON" else "OFF")
-		local remote = ReplicatedStorage:FindFirstChild("ApplyAmountRequest")
-		if remote and remote:IsA("RemoteEvent") then
-			remote:FireServer(amt, cfg.RobloxPlus, cfg.PlusPromo, cfg.OverheadTag, cfg.AdminTag)
-		end
-		Util.Toast(string.format("수량 %d 적용 시도", amt), Color3.fromRGB(140, 210, 255))
-	end, Color3.fromRGB(52, 112, 215))
-	toggleRow("로블록스 플러스", "RobloxPlus")
-	toggleRow("플러스 프로모션", "PlusPromo")
-	toggleRow("머리 위 표시", "OverheadTag", function()
-		OverheadTagController.Sync(nil)
-	end)
-	toggleRow("관리자 표시", "AdminTag", function()
-		OverheadTagController.Sync(nil)
-	end)
-
-	section("화면 표시")
-	toggleRow("위협 / 타겟 HUD", "ThreatHud", function(active)
-		threatHudFrame.Visible = active
-	end)
-	toggleRow("알 ESP", "EggEsp", EspRenderer.Sync)
-	toggleRow("플레이어 ESP", "PlayerEsp", EspRenderer.Sync)
-	toggleRow("트레이서", "TracerEsp", function(active)
-		if active then
-			TracerRenderer.Start()
-		else
-			TracerRenderer.Stop()
-		end
-	end)
-	sliderRow("트레이서 최대 개수", 1, 30, function()
-		return ConfigManager.Get().TracerLimit
-	end, function(v)
-		ConfigManager.Set("TracerLimit", v)
-	end)
-	toggleRow("희귀 알 알림", "NotifyRare")
-	toggleRow("알림음", "AlertSound")
-
-	section("감시 / 서버")
-	toggleRow("근처 플레이어 경고", "ProximityGuard")
-	sliderRow("경고 반경", 8, 120, function()
-		return ConfigManager.Get().ProximityRadius
-	end, function(v)
-		ConfigManager.Set("ProximityRadius", v)
-	end)
-	toggleRow("알 없으면 서버이동", "AutoServerHop")
-	sliderRow("서버이동 대기(초)", 5, 120, function()
-		return ConfigManager.Get().HopAfter
-	end, function(v)
-		ConfigManager.Set("HopAfter", v)
-	end)
-	toggleRow("구역 자동 순회", "ZoneCycle")
-	sliderRow("순회 전환(초)", 3, 60, function()
-		return ConfigManager.Get().ZoneCycleAfter
-	end, function(v)
-		ConfigManager.Set("ZoneCycleAfter", v)
-	end)
-	textRow("블랙리스트 (쉼표 구분)", table.concat(ConfigManager.Get().Blacklist, ", "), function(text)
-		local parts: { string } = {}
-		for piece in string.gmatch(text, "[^,]+") do
-			local trimmed = (string.gsub(piece, "^%s*(.-)%s*$", "%1"))
-			if trimmed ~= "" then
-				table.insert(parts, trimmed)
-			end
-		end
-		ConfigManager.Set("Blacklist", parts)
-		Util.Toast(string.format("블랙리스트 %d개", #parts))
-	end)
-	actionRow("서버 이동", ServerUtil.Hop, Color3.fromRGB(46, 88, 132))
-	actionRow("재접속", ServerUtil.Rejoin, Color3.fromRGB(46, 88, 132))
-
-	section("GUI")
-	sliderRow("GUI 크기 (%)", 60, 160, function()
-		return math.floor(ConfigManager.Get().GuiScale * 100)
-	end, function(v)
-		ConfigManager.Set("GuiScale", v / 100)
-		uiScale.Scale = v / 100
-		ensureOnScreen()
-	end)
-	sliderRow("GUI 투명도 (%)", 0, 90, function()
-		return math.floor(ConfigManager.Get().GuiOpacity * 100)
-	end, function(v)
-		ConfigManager.Set("GuiOpacity", v / 100)
-		panel.BackgroundTransparency = v / 100
-	end)
-	toggleRow("위치 고정 (드래그 잠금)", "DragLocked")
-	actionRow("패널 화면 안으로", function()
-		panel.Visible = true
-		setMinimized(false)
-		ensureOnScreen()
-	end, Color3.fromRGB(70, 90, 130))
-
-	local keyButton = Instance.new("TextButton")
-	keyButton.Size = UDim2.new(1, -6, 0, 29)
-	keyButton.BackgroundColor3 = Color3.fromRGB(41, 47, 61)
-	keyButton.TextColor3 = Color3.fromRGB(236, 241, 250)
-	keyButton.Font = Enum.Font.GothamSemibold
-	keyButton.TextSize = 12
-	keyButton.Parent = page
-	Instance.new("UICorner", keyButton).CornerRadius = UDim.new(0, 6)
-	local function paintKey()
-		keyButton.Text = "단축키: " .. ConfigManager.Get().Keybind
-	end
-	paintKey()
-	table.insert(repainters, paintKey)
-	local capturing = false
-	keyButton.MouseButton1Click:Connect(function()
-		capturing = true
-		keyButton.Text = "키를 누르세요..."
-	end)
-	UserInputService.InputBegan:Connect(function(input, processed)
-		if not capturing or processed then
-			return
-		end
-		if input.UserInputType ~= Enum.UserInputType.Keyboard then
-			return
-		end
-		capturing = false
-		ConfigManager.Set("Keybind", input.KeyCode.Name)
-		paintKey()
-	end)
-end)
-if not okBuild then
-	table.insert(tabErrors, tostring(buildErr))
-	warn("[UI 빌드 실패] " .. tostring(buildErr))
-	Util.Toast("UI 일부 오류 (F9 확인)", Color3.fromRGB(255, 150, 150))
-end
-
-local minimized = false
-function setMinimized(state: boolean)
-	minimized = state
-	scroll.Visible = not minimized
-	statsLabel.Visible = not minimized
-	panel.Size = if minimized then UDim2.fromOffset(352, 32) else UDim2.fromOffset(352, 520)
-	minBtn.Text = if minimized then "+" else "-"
-end
-
-minBtn.MouseButton1Click:Connect(function()
-	setMinimized(not minimized)
+---------------------------------------------------------------------------
+-- 검색
+---------------------------------------------------------------------------
+검색:GetPropertyChangedSignal("Text"):Connect(function()
+    local q = 검색.Text:lower()
+    for _, 항목 in ipairs(기능) do
+        for _, t in ipairs(탭들[항목.구역].페이지:GetChildren()) do
+            if t:GetAttribute("검색어") == 항목.이름 then
+                t.Visible = (q == "" or 항목.이름:lower():find(q) ~= nil)
+            end
+        end
+    end
 end)
 
-launcher.MouseButton1Click:Connect(function()
-	panel.Visible = not panel.Visible
-	if panel.Visible then
-		setMinimized(false)
-		ensureOnScreen()
-	end
+---------------------------------------------------------------------------
+-- [신규] 화면 고정 ≡ 버튼 (모바일 재호출)
+---------------------------------------------------------------------------
+local 소환버튼 = Instance.new("TextButton")
+소환버튼.Size = UDim2.fromOffset(30, 30)
+소환버튼.Position = UDim2.fromOffset(4, 4)
+소환버튼.BackgroundColor3 = Color3.fromRGB(58, 52, 110)
+소환버튼.BackgroundTransparency = 0.15
+소환버튼.Text = "≡"
+소환버튼.Font = Enum.Font.GothamBold
+소환버튼.TextSize = 16
+소환버튼.TextColor3 = Color3.fromRGB(230, 230, 240)
+소환버튼.AutoButtonColor = false
+소환버튼.ZIndex = 40
+소환버튼.Parent = gui
+Instance.new("UICorner", 소환버튼).CornerRadius = UDim.new(0, 6)
+
+소환버튼.MouseButton1Click:Connect(function()
+    본체.Visible = not 본체.Visible
+    if 본체.Visible then
+        gui.Enabled = true
+        if 허브.접힘 then 허브.접기적용(false) end
+    end
 end)
 
-local function cleanupAll()
-	pcall(function()
-		ConfigManager.ResetAll()
-		MovementController.CancelTween()
-		FlyController.Disable()
-		SafetyController.StopGodMode()
-		OverheadTagController.Sync(nil)
-		EspRenderer.Destroy()
-		TracerRenderer.Destroy()
-		screenGui:Destroy()
-	end)
+---------------------------------------------------------------------------
+-- [신규] 모바일 퀵바 (플라이 조작 포함)
+---------------------------------------------------------------------------
+local 퀵바 = Instance.new("Frame")
+퀵바.Size = UDim2.fromOffset(40, 0)
+퀵바.Position = UDim2.fromOffset(4, 40)
+퀵바.BackgroundTransparency = 1
+퀵바.ZIndex = 39
+퀵바.Parent = gui
+local 퀵정렬 = Instance.new("UIListLayout", 퀵바)
+퀵정렬.Padding = UDim.new(0, 4)
+퀵정렬.AutomaticSize = Enum.AutomaticSize.Y
+퀵바.AutomaticSize = Enum.AutomaticSize.Y
+
+local function 퀵버튼(글자, 색, 눌림)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.fromOffset(38, 30)
+    b.BackgroundColor3 = 색
+    b.BackgroundTransparency = 0.12
+    b.Text = 글자
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 10
+    b.TextColor3 = Color3.fromRGB(235, 235, 245)
+    b.AutoButtonColor = false
+    b.ZIndex = 40
+    b.Parent = 퀵바
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+    if 눌림 then
+        b.MouseButton1Down:Connect(function() 눌림(true) end)
+        b.MouseButton1Up:Connect(function() 눌림(false) end)
+        b.MouseLeave:Connect(function() 눌림(false) end)
+    end
+    return b
 end
 
-closeBtn.MouseButton1Click:Connect(cleanupAll)
+local 플라이전진 = false
+local 퀵올킬 = 퀵버튼("올킬", Color3.fromRGB(120, 40, 40), nil)
+퀵올킬.MouseButton1Click:Connect(function() 올킬실행() end)
 
-UserInputService.InputBegan:Connect(function(input, processed)
-	if processed then
-		return
-	end
-	local ok, key = pcall(function()
-		return Enum.KeyCode[ConfigManager.Get().Keybind]
-	end)
-	if ok and key and input.KeyCode == key then
-		panel.Visible = not panel.Visible
-		if panel.Visible then
-			setMinimized(false)
-			ensureOnScreen()
-		end
-	end
+local 퀵풀피 = 퀵버튼("풀피", Color3.fromRGB(40, 110, 70), nil)
+퀵풀피.MouseButton1Click:Connect(function() 풀피() 알림("풀피", Color3.fromRGB(120, 255, 170)) end)
+
+local 퀵신모드 = 퀵버튼("신", Color3.fromRGB(70, 60, 130), nil)
+퀵신모드.MouseButton1Click:Connect(function()
+    허브.설정.신모드 = not 허브.설정.신모드
+    if 허브.설정.신모드 then 신모드켜기() else 신모드끄기() end
+    허브.위젯동기화("신모드")
+    설정저장()
 end)
 
-do
-	local dragging = false
-	local dragStart = Vector2.zero
-	local startPos = UDim2.fromOffset(0, 0)
-	local function beginDrag(input: InputObject)
-		if ConfigManager.Get().DragLocked then
-			return
-		end
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			dragStart = input.Position
-			startPos = panel.Position
-		end
-	end
-	topBar.InputBegan:Connect(beginDrag)
-	panel.InputBegan:Connect(beginDrag)
-	UserInputService.InputChanged:Connect(function(input)
-		if not dragging then
-			return
-		end
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-			local delta = input.Position - dragStart
-			panel.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-		end
-	end)
-	UserInputService.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = false
-		end
-	end)
+local 퀵플라이 = 퀵버튼("비행", Color3.fromRGB(45, 80, 120), nil)
+퀵플라이.MouseButton1Click:Connect(function()
+    허브.설정.플라이 = not 허브.설정.플라이
+    허브.위젯동기화("플라이")
+    알림(허브.설정.플라이 and "플라이 ON" or "플라이 OFF", Color3.fromRGB(150, 200, 255))
+    설정저장()
+end)
+
+local 퀵텔포 = 퀵버튼("텔포", Color3.fromRGB(60, 60, 90), nil)
+퀵텔포.MouseButton1Click:Connect(function()
+    허브.설정.터치텔포 = not 허브.설정.터치텔포
+    허브.위젯동기화("터치텔포")
+    알림(허브.설정.터치텔포 and "터치 이동 ON (화면 탭)" or "터치 이동 OFF", Color3.fromRGB(180, 200, 255))
+    설정저장()
+end)
+
+local 퀵전진 = 퀵버튼("▲", Color3.fromRGB(40, 90, 60), function(누름)
+    플라이전진 = 누름
+end)
+
+local function 고도이동(d)
+    local r = 루트()
+    if r then r.CFrame = r.CFrame + Vector3.new(0, d, 0) end
+end
+local 퀵상승 = 퀵버튼("＋", Color3.fromRGB(40, 70, 100), function(누름)
+    if 누름 then 고도이동(4) end
+end)
+local 퀵하강 = 퀵버튼("－", Color3.fromRGB(40, 70, 100), function(누름)
+    if 누름 then 고도이동(-4) end
+end)
+
+---------------------------------------------------------------------------
+-- 창 이동 / 축소 / 삭제 (자유 이동, 클램프 없음)
+---------------------------------------------------------------------------
+local 원래크기 = 본체.Size
+local 원래위치 = 본체.Position
+
+허브.접기적용 = function(값)
+    허브.접힘 = 값
+    if 값 then
+        원래크기, 원래위치 = 본체.Size, 본체.Position
+        본체.Size = UDim2.fromOffset(38, 38)
+        제목.Visible = false
+        역할표시.Visible = false
+        탭바.Visible = false
+        검색.Visible = false
+        페이지보관.Visible = false
+        상태바.Visible = false
+        닫기버튼.Visible = false
+        크기조절.Visible = false
+        상단.Size = UDim2.fromScale(1, 1)
+        접기버튼.Position = UDim2.new(0.5, -11, 0.5, -9)
+        접기버튼.Text = "▢"
+        접기버튼.BackgroundColor3 = Color3.fromRGB(58, 52, 110)
+    else
+        본체.Size = 원래크기
+        본체.Position = 원래위치
+        제목.Visible = true
+        역할표시.Visible = true
+        탭바.Visible = true
+        검색.Visible = true
+        페이지보관.Visible = true
+        상태바.Visible = true
+        닫기버튼.Visible = true
+        크기조절.Visible = true
+        상단.Size = UDim2.new(1, 0, 0, 26)
+        접기버튼.Position = UDim2.new(1, -50, 0, 4)
+        접기버튼.Text = "—"
+        접기버튼.BackgroundColor3 = Color3.fromRGB(44, 44, 54)
+    end
 end
 
--- ============================================================================
--- 12. 런타임
--- ============================================================================
+접기버튼.MouseButton1Click:Connect(function() 허브.접기적용(not 허브.접힘) end)
 
-local currentState: EngineState = "Idle"
-local activeTargetName = "-"
-local lastEspUpdate = 0
-local lastEvadeAt = 0
-local lastProximityWarn = 0
-local emptySince = os.clock()
-local zoneSwitchAt = os.clock()
-
-UserInputService.JumpRequest:Connect(function()
-	if not ConfigManager.Get().InfiniteJump then
-		return
-	end
-	local hum = MovementController.GetHumanoid()
-	if hum then
-		hum:ChangeState(Enum.HumanoidStateType.Jumping)
-	end
+닫기버튼.MouseButton1Click:Connect(function()
+    if 허브.언로드 then 허브.언로드() end
 end)
 
-localPlayer.Idled:Connect(function()
-	if not ConfigManager.Get().AntiAfk then
-		return
-	end
-	local root = MovementController.GetRootPart()
-	if root then
-		root.CFrame = root.CFrame * CFrame.Angles(0, math.rad(1), 0)
-	end
-	pcall(function()
-		VirtualUser:CaptureController()
-		VirtualUser:ClickButton2(Vector2.new())
-	end)
+local 드래그시작위치, 드래그시작마우스, 드래그모드
+
+상단.InputBegan:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1
+        or i.UserInputType == Enum.UserInputType.Touch then
+        허브.끄는중 = true
+        드래그모드 = "이동"
+        드래그시작위치 = 본체.Position
+        드래그시작마우스 = 입력:GetMouseLocation()
+    elseif i.UserInputType == Enum.UserInputType.MouseButton2 then
+        허브.접기적용(not 허브.접힘)
+    end
 end)
 
-RunService.Stepped:Connect(function()
-	local cfg = ConfigManager.Get()
-	if cfg.Noclip then
-		local char = MovementController.GetCharacter()
-		if char then
-			for _, desc in ipairs(char:GetDescendants()) do
-				if desc:IsA("BasePart") then
-					desc.CanCollide = false
-				end
-			end
-		end
-	end
-	if cfg.AutoJump then
-		local hum = MovementController.GetHumanoid()
-		local root = MovementController.GetRootPart()
-		if hum and root then
-			if root.AssemblyLinearVelocity.Magnitude > 4 and hum:GetState() ~= Enum.HumanoidStateType.Jumping then
-				hum.Jump = true
-			end
-		end
-	end
-	if cfg.TurboPrompt then
-		WorldScanner.FirePrompts(nil, cfg.StealRange)
-	end
+크기조절.InputBegan:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1
+        or i.UserInputType == Enum.UserInputType.Touch then
+        허브.끄는중 = true
+        드래그모드 = "크기"
+        드래그시작위치 = 본체.Size
+        드래그시작마우스 = 입력:GetMouseLocation()
+    end
 end)
 
-localPlayer.CharacterAdded:Connect(function(char)
-	task.wait(1.1)
-	local currentGui = localPlayer:FindFirstChildOfClass("PlayerGui")
-	if currentGui and screenGui.Parent ~= currentGui and screenGui.Parent == playerGui then
-		screenGui.Parent = currentGui
-	end
-	if ConfigManager.Get().FlyEnabled then
-		FlyController.Disable()
-		FlyController.Enable()
-	end
-	if ConfigManager.Get().CustomStatsEnabled then
-		MovementController.ApplyStats()
-	end
-	SafetyController.ApplyHipHeight()
-	OverheadTagController.Sync(char)
+연결객체(입력.InputEnded:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1
+        or i.UserInputType == Enum.UserInputType.Touch then
+        허브.끄는중 = false
+        드래그모드 = nil
+    end
+end))
+
+연결객체(입력.InputBegan:Connect(function(i, g)
+    if g then return end
+    if i.KeyCode == Enum.KeyCode.RightShift then
+        본체.Visible = not 본체.Visible
+        if 본체.Visible then gui.Enabled = true end
+    end
+    if 허브.키대기 and i.UserInputType == Enum.UserInputType.Keyboard then
+        허브.설정[허브.키대기] = i.KeyCode
+        local w = 허브.위젯[허브.키대기]
+        if w then
+            local 기본 = 허브.키대기 == "방어키" and "방어 키 변경" or "상호작용 키 변경"
+            w.Text = ("%s (현재: %s)"):format(기본, i.KeyCode.Name)
+        end
+        알림("키 변경: " .. i.KeyCode.Name, Color3.fromRGB(150, 200, 255))
+        허브.키대기 = nil
+        설정저장()
+    end
+end))
+
+연결객체(렌더.RenderStepped:Connect(function()
+    if not 허브.끄는중 then return end
+    local 현재 = 입력:GetMouseLocation()
+    local 이동량 = 현재 - 드래그시작마우스
+    if 드래그모드 == "이동" then
+        본체.Position = UDim2.new(
+            드래그시작위치.X.Scale, 드래그시작위치.X.Offset + 이동량.X,
+            드래그시작위치.Y.Scale, 드래그시작위치.Y.Offset + 이동량.Y
+        )
+    elseif 드래그모드 == "크기" and not 허브.접힘 then
+        본체.Size = UDim2.fromOffset(
+            math.max(220, 드래그시작위치.X.Offset + 이동량.X),
+            math.max(160, 드래그시작위치.Y.Offset + 이동량.Y)
+        )
+        원래크기 = 본체.Size
+    end
+end))
+
+---------------------------------------------------------------------------
+-- [신규] 터치 순간이동
+---------------------------------------------------------------------------
+연결객체(입력.TouchTap:Connect(function(위치들, 처리됨)
+    if not 허브.설정.터치텔포 or 처리됨 then return end
+    local r = 루트()
+    local cam = 월드.CurrentCamera
+    if not r or not cam then return end
+    local p = 위치들[1]
+    if not p then return end
+
+    local params = RaycastParams.new()
+    local ok = pcall(function()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+    end)
+    if not ok then pcall(function() params.FilterType = Enum.RaycastFilterType.Blacklist end) end
+    params.FilterDescendantsInstances = { 나.Character }
+
+    local ray = cam:ViewportPointToRay(p.X, p.Y)
+    local 거리 = 허브.설정.텔포거리 * 6
+    local 결과 = 월드:Raycast(ray.Origin, ray.Direction * 거리, params)
+
+    if 결과 then
+        r.CFrame = CFrame.new(결과.Position + Vector3.new(0, 3, 0))
+    else
+        r.CFrame = CFrame.new(ray.Origin + ray.Direction * 허브.설정.텔포거리)
+    end
+end))
+
+---------------------------------------------------------------------------
+-- 렌더 루프
+---------------------------------------------------------------------------
+local 플라이속도, 플라이자세
+local 카메라위치, 카메라회전
+local fps계산, fps값 = 0, 0
+
+연결객체(렌더.RenderStepped:Connect(function(dt)
+    local cam = 월드.CurrentCamera
+    if cam then
+        if 허브.설정.fov ~= 70 then cam.FieldOfView = 허브.설정.fov end
+        if 나 then 나.CameraMaxZoomDistance = 허브.설정.줌거리 end
+    end
+
+    if 허브.설정.esp then
+        local r = 루트()
+        for p, d in pairs(허브.esp) do
+            local ch = p.Character
+            if ch and d.hl and d.bb and d.lbl then
+                local k = 킬러인가(p)
+                d.hl.FillColor = k and Color3.fromRGB(255, 70, 70) or Color3.fromRGB(70, 255, 130)
+                d.hl.OutlineColor = d.hl.FillColor
+                d.bb.Adornee = ch
+                local h = ch:FindFirstChildOfClass("Humanoid")
+                local t = ch:FindFirstChild("HumanoidRootPart")
+                local 거리 = (r and t) and math.floor((t.Position - r.Position).Magnitude) or 0
+                d.lbl.Text = ("%s%s | %d | %dHP"):format(k and "[킬] " or "", p.Name, 거리, h and math.floor(h.Health) or 0)
+            end
+        end
+    end
+
+    local 킬러 = 킬러찾기()
+    local 킬러루트 = 킬러 and 킬러.Character and 킬러.Character:FindFirstChild("HumanoidRootPart")
+    local 내루트 = 루트()
+    local 위험거리 = (킬러루트 and 내루트) and (킬러루트.Position - 내루트.Position).Magnitude or math.huge
+
+    if 허브.설정.위험경보 and 위험거리 < 30 then
+        경보테두리.Visible = true
+        경보글자.Text = ("킬러 %d 스터드"):format(math.floor(위험거리))
+        경보테두리.BackgroundTransparency = 0.92 - (0.35 * (1 - 위험거리 / 30))
+    else
+        경보테두리.Visible = false
+    end
+
+    if 허브.설정.추적화살표 and 킬러루트 and cam then
+        local 로컬 = cam.CFrame:PointToObjectSpace(킬러루트.Position)
+        화살표.Visible = true
+        화살표.Position = UDim2.new(0.5, -30, 0.5, -120)
+        화살표.Rotation = math.deg(math.atan2(로컬.X, -로컬.Z))
+    else
+        화살표.Visible = false
+    end
+
+    if 허브.설정.프리캠 and cam then
+        카메라위치 = 카메라위치 or cam.CFrame.Position
+        카메라회전 = 카메라회전 or cam.CFrame.Rotation
+        local 이동량 = Vector3.zero
+        if 입력:IsKeyDown(Enum.KeyCode.W) then 이동량 += 카메라회전.LookVector end
+        if 입력:IsKeyDown(Enum.KeyCode.S) then 이동량 -= 카메라회전.LookVector end
+        if 입력:IsKeyDown(Enum.KeyCode.A) then 이동량 -= 카메라회전.RightVector end
+        if 입력:IsKeyDown(Enum.KeyCode.D) then 이동량 += 카메라회전.RightVector end
+        if 입력:IsKeyDown(Enum.KeyCode.Space) then 이동량 += Vector3.yAxis end
+        if 입력:IsKeyDown(Enum.KeyCode.LeftControl) then 이동량 -= Vector3.yAxis end
+        카메라위치 += 이동량 * (허브.설정.속도값 * 2 * dt)
+        cam.CFrame = CFrame.new(카메라위치) * 카메라회전
+    else
+        카메라위치, 카메라회전 = nil, nil
+    end
+
+    if 허브.설정.플라이 then
+        local r = 루트()
+        if r and cam then
+            if not 플라이속도 then
+                플라이속도 = Instance.new("BodyVelocity")
+                플라이속도.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+                플라이속도.Parent = r
+                플라이자세 = Instance.new("BodyGyro")
+                플라이자세.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
+                플라이자세.P = 1e4
+                플라이자세.Parent = r
+            end
+            local 방향 = Vector3.zero
+            if 입력:IsKeyDown(Enum.KeyCode.W) then 방향 += cam.CFrame.LookVector end
+            if 입력:IsKeyDown(Enum.KeyCode.S) then 방향 -= cam.CFrame.LookVector end
+            if 입력:IsKeyDown(Enum.KeyCode.A) then 방향 -= cam.CFrame.RightVector end
+            if 입력:IsKeyDown(Enum.KeyCode.D) then 방향 += cam.CFrame.RightVector end
+            if 입력:IsKeyDown(Enum.KeyCode.Space) then 방향 += Vector3.yAxis end
+            if 플라이전진 then 방향 += cam.CFrame.LookVector end
+            플라이속도.Velocity = 방향.Magnitude > 0 and 방향.Unit * 허브.설정.속도값 or Vector3.zero
+            플라이자세.CFrame = cam.CFrame
+        end
+    elseif 플라이속도 then
+        플라이속도:Destroy() 플라이속도 = nil
+        if 플라이자세 then 플라이자세:Destroy() 플라이자세 = nil end
+    end
+
+    if 허브.설정.플링 then
+        local r = 루트()
+        if r then r.CFrame = r.CFrame * CFrame.Angles(0, math.rad(3000 * dt), 0) end
+    end
+
+    if 허브.설정.페이크렉 then
+        local r = 루트()
+        if r then
+            local p = r.Position
+            task.delay(0.25, function()
+                if r and r.Parent and 허브.설정.페이크렉 then
+                    r.CFrame = CFrame.new(p) * r.CFrame.Rotation
+                end
+            end)
+        end
+    end
+
+    fps계산 += dt
+    if fps계산 >= 1 then
+        fps값 = math.floor(1 / dt)
+        fps계산 = 0
+    end
+end))
+
+---------------------------------------------------------------------------
+-- 하트비트 루프 (신모드 / 자동회복 / 본인 보호)
+---------------------------------------------------------------------------
+local 이전체력, 스턴타이머 = 0, 0
+
+연결객체(렌더.Heartbeat:Connect(function(dt)
+    local h = 휴먼()
+    if not h then return end
+
+    -- 신모드: 체력 고정
+    if 허브.설정.신모드 then
+        if h.MaxHealth < 999 then pcall(function() h.MaxHealth = 1000 end) end
+        if h.Health < h.MaxHealth then pcall(function() h.Health = h.MaxHealth end) end
+    end
+
+    -- 자동 회복: 현재 최대치까지
+    if 허브.설정.자동회복 and h.Health < h.MaxHealth then
+        pcall(function() h.Health = h.MaxHealth end)
+    end
+
+    if 허브.설정.속도 then h.WalkSpeed = 허브.설정.속도값
+    elseif 허브.설정.스태미나 or 허브.설정.디버프무효 then h.WalkSpeed = 22 end
+
+    if 허브.설정.스턴해제 then
+        if h.WalkSpeed < 1 and h.Health > 0 then
+            스턴타이머 += dt
+            if 스턴타이머 > 0.15 then
+                h.PlatformStand = false
+                h.WalkSpeed = 허브.설정.속도 and 허브.설정.속도값 or 22
+            end
+        else
+            스턴타이머 = 0
+        end
+    end
+
+    if 허브.설정.노클립 and 나.Character then
+        for _, p in ipairs(나.Character:GetDescendants()) do
+            if p:IsA("BasePart") and p.CanCollide then p.CanCollide = false end
+        end
+    end
+
+    if 허브.설정.스태미나 then
+        for _, c in ipairs({ 나.Character, 나, 복제저장소 }) do
+            if c then
+                for _, v in ipairs(c:GetDescendants()) do
+                    if v:IsA("NumberValue") and v.Name:lower():find("stam") and v.Value < 100 then
+                        v.Value = 100
+                    end
+                end
+            end
+        end
+    end
+
+    if 허브.설정.준무적 then
+        if h.Health < 이전체력 - 1 and h.Health > 0 then h.Health = 이전체력
+        else 이전체력 = h.Health end
+    end
+
+    if 허브.설정.히트박스 then
+        for _, p in ipairs(플레이어:GetPlayers()) do
+            if p ~= 나 and p.Character then
+                for _, d in ipairs(p.Character:GetDescendants()) do
+                    if d:IsA("BasePart") and d.Name ~= "HumanoidRootPart" then
+                        d.Size = Vector3.new(허브.설정.히트박스크기, 허브.설정.히트박스크기, 허브.설정.히트박스크기)
+                    end
+                end
+            end
+        end
+    end
+
+    if 허브.설정.통화동결 then
+        for _, v in ipairs(허브.재화) do
+            pcall(function() if v.Value ~= 허브.설정.동결값 then v.Value = 허브.설정.동결값 end end)
+        end
+    end
+end))
+
+연결객체(입력.JumpRequest:Connect(function()
+    if 허브.설정.무한점프 then
+        local h = 휴먼()
+        if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
+    end
+end))
+
+플레이어.PlayerAdded:Connect(function(p) if 허브.설정.esp then esp추가(p) end end)
+
+---------------------------------------------------------------------------
+-- 풀브라이트 / 엑스레이 / FPS 부스트
+---------------------------------------------------------------------------
+local 밝기저장, 엑스레이저장, fps저장 = {}, {}, {}
+
+local function 풀브라이트켜기()
+    밝기저장 = {
+        밝기 = 조명.Brightness, 주변 = 조명.Ambient, 실외 = 조명.OutdoorAmbient,
+        안개 = 조명.FogEnd, 시각 = 조명.ClockTime, 그림자 = 조명.GlobalShadows,
+    }
+    조명.Brightness = 3
+    조명.Ambient = Color3.fromRGB(180, 180, 180)
+    조명.OutdoorAmbient = Color3.fromRGB(180, 180, 180)
+    조명.FogEnd = 1e6
+    조명.ClockTime = 14
+    조명.GlobalShadows = false
+    for _, e in ipairs(조명:GetChildren()) do
+        if e:IsA("Atmosphere") or e:IsA("BlurEffect") or e:IsA("ColorCorrectionEffect") then
+            e.Enabled = false
+        end
+    end
+end
+
+local function 풀브라이트끄기()
+    if 밝기저장.밝기 then 조명.Brightness = 밝기저장.밝기 end
+    if 밝기저장.주변 then 조명.Ambient = 밝기저장.주변 end
+    if 밝기저장.실외 then 조명.OutdoorAmbient = 밝기저장.실외 end
+    if 밝기저장.안개 then 조명.FogEnd = 밝기저장.안개 end
+    if 밝기저장.시각 then 조명.ClockTime = 밝기저장.시각 end
+    if 밝기저장.그림자 ~= nil then 조명.GlobalShadows = 밝기저장.그림자 end
+    for _, e in ipairs(조명:GetChildren()) do
+        if e:IsA("Atmosphere") or e:IsA("BlurEffect") or e:IsA("ColorCorrectionEffect") then
+            e.Enabled = true
+        end
+    end
+end
+
+local function 엑스레이켜기()
+    for _, d in ipairs(월드:GetDescendants()) do
+        if d:IsA("BasePart") and d.Transparency < 0.6 then
+            local m = d:FindFirstAncestorOfClass("Model")
+            if not (m and 플레이어:GetPlayerFromCharacter(m)) then
+                엑스레이저장[d] = d.LocalTransparencyModifier
+                d.LocalTransparencyModifier = 0.82
+            end
+        end
+    end
+end
+
+local function 엑스레이끄기()
+    for p, v in pairs(엑스레이저장) do pcall(function() p.LocalTransparencyModifier = v end) end
+    table.clear(엑스레이저장)
+end
+
+local function fps켜기()
+    pcall(function() fps저장.품질 = settings().Rendering.QualityLevel settings().Rendering.QualityLevel = 1 end)
+    조명.GlobalShadows = false
+    for _, d in ipairs(월드:GetDescendants()) do
+        if d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam") then
+            fps저장[d] = d.Enabled
+            d.Enabled = false
+        end
+    end
+end
+
+local function fps끄기()
+    pcall(function() settings().Rendering.QualityLevel = fps저장.품질 or 10 end)
+    조명.GlobalShadows = true
+    for d, v in pairs(fps저장) do
+        if typeof(d) == "Instance" then pcall(function() d.Enabled = v end) end
+    end
+    table.clear(fps저장)
+end
+
+for _, 항목 in ipairs(기능) do
+    if 항목.종류 == "토글" then
+        if 항목.키 == "풀브라이트" then 항목.켜짐, 항목.꺼짐 = 풀브라이트켜기, 풀브라이트끄기 end
+        if 항목.키 == "엑스레이" then 항목.켜짐, 항목.꺼짐 = 엑스레이켜기, 엑스레이끄기 end
+        if 항목.키 == "fps부스트" then 항목.켜짐, 항목.꺼짐 = fps켜기, fps끄기 end
+        if 항목.키 == "스니퍼" then 항목.켜짐, 항목.꺼짐 = 스니퍼시작, 스니퍼끄기 end
+        if 항목.키 == "신모드" then 항목.켜짐, 항목.꺼짐 = 신모드켜기, 신모드끄기 end
+    end
+end
+
+---------------------------------------------------------------------------
+-- 보조 루프들
+---------------------------------------------------------------------------
+local function 반복(간격, 조건, 동작)
+    task.spawn(function()
+        while task.wait(간격) do
+            if 조건() then pcall(동작) end
+        end
+    end)
+end
+
+-- 소리 ESP
+반복(0.25, function() return 허브.설정.소리esp end, function()
+    for _, s in ipairs(월드:GetDescendants()) do
+        if s:IsA("Sound") and s.IsPlaying and s.Parent and s.Parent:IsA("BasePart") and not 허브.소리esp[s] then
+            local bb = Instance.new("BillboardGui")
+            bb.Size = UDim2.fromOffset(110, 18)
+            bb.AlwaysOnTop = true
+            bb.Adornee = s.Parent
+            bb.Parent = s.Parent
+            local t = Instance.new("TextLabel")
+            t.Size = UDim2.fromScale(1, 1)
+            t.BackgroundTransparency = 1
+            t.Font = Enum.Font.GothamBold
+            t.TextSize = 10
+            t.TextColor3 = Color3.fromRGB(255, 240, 140)
+            t.Text = "♪ " .. s.Name
+            t.Parent = bb
+            허브.소리esp[s] = bb
+            task.delay(1.5, function() if bb then pcall(function() bb:Destroy() end) 허브.소리esp[s] = nil end end)
+        end
+    end
 end)
 
+-- 역할 뷰어
+반복(0.5, function() return 허브.설정.역할뷰어 end, function()
+    local 줄들 = {}
+    for _, p in ipairs(플레이어:GetPlayers()) do
+        local 태그 = 킬러인가(p) and "킬러" or "생존"
+        local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+        table.insert(줄들, ("%s %s %dHP"):format(태그, p.Name, h and math.floor(h.Health) or 0))
+        for k, v in pairs(p:GetAttributes()) do
+            if type(v) == "string" or type(v) == "number" or type(v) == "boolean" then
+                table.insert(줄들, ("   .%s = %s"):format(tostring(k), tostring(v)))
+            end
+        end
+    end
+    if 허브.위젯.역할뷰어 then
+        허브.위젯.역할뷰어.Text = #줄들 > 0 and table.concat(줄들, "\n") or "데이터 없음"
+    end
+end)
+
+-- 발전기 진행도
+반복(0.7, function() return 허브.설정.발전기진행도 end, function()
+    local 줄들 = {}
+    for _, d in ipairs(월드:GetDescendants()) do
+        if d:IsA("Model") and d.Name:lower():find("generator") then
+            local 값
+            for _, v in ipairs(d:GetDescendants()) do
+                if (v:IsA("NumberValue") or v:IsA("IntValue")) and v.Name:lower():find("prog") then
+                    값 = v.Value break
+                end
+            end
+            table.insert(줄들, ("%s : %s"):format(d.Name, 값 and (math.floor(값) .. "%") or "?"))
+        end
+    end
+    if 허브.위젯.발전기진행도 then
+        허브.위젯.발전기진행도.Text = #줄들 > 0 and table.concat(줄들, "\n") or "발전기 데이터 없음"
+    end
+end)
+
+-- 자동 수리
+반복(0.55, function() return 허브.설정.자동수리 end, function()
+    local g = 근처탐색("generator") local r = 루트()
+    if g and r then
+        r.CFrame = g.CFrame * CFrame.new(0, 3, 0)
+        task.wait(0.1)
+        키입력(허브.설정.상호작용키, 0.12)
+    end
+end)
+
+-- 자동 탈출
+반복(0.6, function() return 허브.설정.자동탈출 end, function()
+    local e = 근처탐색("exit") or 근처탐색("escape") local r = 루트()
+    if e and r then
+        r.CFrame = e.CFrame * CFrame.new(0, 3, 0)
+        task.wait(0.1)
+        키입력(허브.설정.상호작용키, 0.12)
+    end
+end)
+
+-- 자동 방어
+local 방어누름 = false
+반복(0.08, function() return true end, function()
+    local 원함 = false
+    if 허브.설정.자동방어 then
+        local k = 킬러찾기()
+        local kt = k and k.Character and k.Character:FindFirstChild("HumanoidRootPart")
+        local r = 루트()
+        if kt and r then 원함 = (kt.Position - r.Position).Magnitude <= 20 end
+    end
+    if 원함 and not 방어누름 then
+        pcall(function() 가상입력:SendKeyEvent(true, 허브.설정.방어키, false, game) end)
+        방어누름 = true
+    elseif not 원함 and 방어누름 then
+        pcall(function() 가상입력:SendKeyEvent(false, 허브.설정.방어키, false, game) end)
+        방어누름 = false
+    end
+end)
+
+-- 자동 상호작용
+반복(0.35, function() return 허브.설정.자동상호작용 end, function()
+    local r = 루트() if not r then return end
+    for _, d in ipairs(월드:GetDescendants()) do
+        if d:IsA("ProximityPrompt") and d.Parent and d.Parent:IsA("BasePart") then
+            if (d.Parent.Position - r.Position).Magnitude < 40 and fireproximityprompt then
+                pcall(fireproximityprompt, d)
+            end
+        end
+    end
+end)
+
+-- 오토 닷지
+반복(0.4, function() return 허브.설정.오토닷지 end, function()
+    local k = 킬러찾기()
+    local kt = k and k.Character and k.Character:FindFirstChild("HumanoidRootPart")
+    local r = 루트()
+    if kt and r and (kt.Position - r.Position).Magnitude < 12 then
+        r.CFrame = r.CFrame * CFrame.new(0, 0, -9)
+    end
+end)
+
+-- 히트 오라 / 에임
+반복(0.1, function() return 허브.설정.히트오라 or 허브.설정.에임어시스트 end, function()
+    local r = 루트() local ch = 나.Character
+    if not r or not ch then return end
+    local 최적, 최단 = nil, 허브.설정.오라사거리
+    for _, p in ipairs(플레이어:GetPlayers()) do
+        if p ~= 나 and not 킬러인가(p) and p.Character then
+            local t = p.Character:FindFirstChild("HumanoidRootPart")
+            if t then
+                local d = (t.Position - r.Position).Magnitude
+                if d < 최단 then 최단, 최적 = d, t end
+            end
+        end
+    end
+    if 최적 then
+        r.CFrame = CFrame.lookAt(r.Position, 최적.Position)
+        if 허브.설정.히트오라 then
+            local 도구 = ch:FindFirstChildOfClass("Tool")
+            if 도구 then 도구:Activate() end
+        end
+    end
+end)
+
+-- 올킬 자동 반복
+local 올킬타이머 = 0
+반복(0.05, function() return 허브.설정.올킬자동 end, function()
+    올킬타이머 += 0.05
+    if 올킬타이머 < math.max(0.1, 허브.설정.올킬간격 / 10) then return end
+    올킬타이머 = 0
+    if #생존자목록() > 0 then 올킬실행() end
+end)
+
+-- 전체 스킨 순차 장착
+local 스킨인덱스 = 0
+반복(0.5, function() return 허브.설정.스킨자동 end, function()
+    local 목록 = 스킨목록수집()
+    if #목록 == 0 then return end
+    스킨인덱스 = (스킨인덱스 % #목록) + 1
+    스킨장비시도(목록[스킨인덱스])
+    if 허브.위젯.스킨목록 then
+        허브.위젯.스킨목록.Text = ("장착 시도: %s (%d/%d)"):format(목록[스킨인덱스], 스킨인덱스, #목록)
+    end
+end)
+
+-- 스킬 연사
+반복(0.7, function() return 허브.설정.스킬연사 end, function()
+    local bp = 나:FindFirstChildOfClass("Backpack") if not bp then return end
+    local 장착 = 나.Character and 나.Character:FindFirstChildOfClass("Tool")
+    for _, t in ipairs(bp:GetChildren()) do
+        if t:IsA("Tool") and t ~= 장착 then pcall(function() t:Activate() end) end
+    end
+end)
+
+-- 리모트 연사
+반복(0.15, function() return 허브.설정.리모트연사 end, function()
+    local r = 리모트찾기(허브.설정.리모트이름)
+    if r then
+        local 인자 = 인자해석(허브.설정.리모트인자)
+        if r:IsA("RemoteEvent") then r:FireServer(table.unpack(인자))
+        else r:InvokeServer(table.unpack(인자)) end
+    end
+end)
+
+-- 자동 구매
+반복(0.4, function() return 허브.설정.자동구매 end, function()
+    for _, d in ipairs(복제저장소:GetDescendants()) do
+        if d:IsA("RemoteEvent") then
+            local n = d.Name:lower()
+            if n:find("buy") or n:find("purchase") then d:FireServer() end
+        end
+    end
+end)
+
+-- AFK 방지
+반복(45, function() return 허브.설정.afk방지 end, function()
+    가상유저:CaptureController()
+    가상유저:ClickButton2(Vector2.new())
+    키입력(Enum.KeyCode.W, 0.05)
+end)
+
+-- 애니 캔슬
+반복(0.12, function() return 허브.설정.애니캔슬 end, function()
+    local a = 나.Character and 나.Character:FindFirstChildOfClass("Animator")
+    if a then
+        for _, t in ipairs(a:GetPlayingAnimationTracks()) do
+            if not t.Name:lower():find("idle") then t:Stop(0.1) end
+        end
+    end
+end)
+
+-- 리모트 스팸 / 크래셔
+반복(0.03, function() return 허브.설정.리모트스팸 or 허브.설정.크래셔 end, function()
+    local 횟수 = 허브.설정.크래셔 and 12 or 3
+    for _ = 1, 횟수 do
+        for _, d in ipairs(복제저장소:GetDescendants()) do
+            if d:IsA("RemoteEvent") then pcall(function() d:FireServer() end) end
+        end
+    end
+end)
+
+-- 트랩 무력화
+반복(1, function() return 허브.설정.트랩무력화 end, function()
+    for _, d in ipairs(월드:GetDescendants()) do
+        if d:IsA("BasePart") then
+            local n = d.Name:lower()
+            if n:find("trap") or n:find("bear") or n:find("hazard") or n:find("mine") then
+                d.CanTouch = false
+            end
+        end
+    end
+end)
+
+-- 채팅
 task.spawn(function()
-	while screenGui.Parent do
-		task.wait(0.5)
-		local cfg = ConfigManager.Get()
-		if not cfg.FallGuard then
-			continue
-		end
-		local root = MovementController.GetRootPart()
-		if root and root.Position.Y < cfg.FallThreshold then
-			MovementController.Teleport(MovementController.LastSafe() or cfg.BaseCenter, 1, false)
-			Util.Toast("낙사 감지 → 복귀", Color3.fromRGB(255, 190, 120))
-		end
-	end
+    while true do
+        task.wait(허브.설정.채팅스팸 and 2 or 10)
+        if 허브.설정.자동채팅 or 허브.설정.채팅스팸 then
+            local ev = 복제저장소:FindFirstChild("DefaultChatSystemChatEvents")
+            ev = ev and ev:FindFirstChild("SayMessageRequest")
+            if ev then pcall(function() ev:FireServer(허브.설정.채팅내용, "All") end) end
+        end
+    end
 end)
 
+-- 자동 재입장
 task.spawn(function()
-	while screenGui.Parent do
-		task.wait(0.45)
-		local cfg = ConfigManager.Get()
-		local nearDist, nearName = Util.NearestPlayerInfo()
-		threatHudFrame.Visible = cfg.ThreatHud
-		if cfg.ThreatHud then
-			threatHudLabel.Text = string.format("타겟: %s\n근접: %s (%.0fm)", activeTargetName, nearName, nearDist)
-		end
-		if not cfg.ProximityGuard then
-			continue
-		end
-		if nearDist <= cfg.ProximityRadius then
-			if os.clock() - lastProximityWarn > 2.2 then
-				lastProximityWarn = os.clock()
-				Util.Toast(string.format("근접 경고: %s %.0fm", nearName, nearDist), Color3.fromRGB(255, 160, 120))
-				Util.Sound("bad")
-			end
-			if cfg.AutoEvade and Util.IsCarrying() and os.clock() - lastEvadeAt > 1.8 then
-				lastEvadeAt = os.clock()
-				currentState = "Fleeing"
-				MovementController.EvadeToSafe()
-			end
-		end
-	end
+    while task.wait(3) do
+        if 허브.설정.자동재입장 then
+            local h = 휴먼()
+            if not h or h.Health <= 0 then
+                task.wait(6)
+                pcall(function() 텔레포트:Teleport(game.PlaceId, 나) end)
+            end
+        end
+    end
 end)
 
+-- 상태바 / 역할 표시
 task.spawn(function()
-	while screenGui.Parent do
-		task.wait(1)
-		local elapsed = math.max(1, os.clock() - Stats.StartedAt)
-		statsLabel.Text = string.format("탈취 %d 실패 %d 희귀 %d | %d분 | %s",
-			Stats.Stolen, Stats.Failed, Stats.RareSeen, math.floor(elapsed / 60), labelOf(currentState))
-	end
+    while task.wait(1) do
+        local 핑 = 0
+        pcall(function()
+            핑 = math.floor(통계.Network.ServerStatsItem["Data Ping"]:GetValue())
+        end)
+        상태바.Text = ("FPS %d | 핑 %dms | 기능 %d개"):format(fps값, 핑, #기능)
+        if 킬러인가(나) then
+            역할표시.Text = "역할: 킬러"
+            역할표시.TextColor3 = Color3.fromRGB(255, 110, 110)
+        else
+            역할표시.Text = "역할: 생존자"
+            역할표시.TextColor3 = Color3.fromRGB(110, 230, 140)
+        end
+    end
 end)
 
+-- GUI 표시 강제 재확인 (모바일)
 task.spawn(function()
-	while screenGui.Parent do
-		local cfg = ConfigManager.Get()
-		local root = MovementController.GetRootPart()
-		local carrying = Util.IsCarrying()
-		local night = Util.IsNight()
-		local hum = MovementController.GetHumanoid()
-		local fleeing = carrying and cfg.ProximityGuard and Util.NearestPlayerDistance() <= cfg.ProximityRadius
-
-		if root and MovementController.IsAlive() then
-			MovementController.TickSafePosition()
-			SafetyController.ApplyMovement(carrying, fleeing)
-
-			local healthPaused = cfg.HealthPause and hum ~= nil
-				and (hum.Health / math.max(1, hum.MaxHealth)) * 100 < cfg.HealthThreshold
-
-			if carrying and cfg.AutoCarryReturn then
-				currentState = if fleeing then "Fleeing" else "Returning"
-				MovementController.NavigateTo(cfg.BaseCenter, cfg.InstantSteal)
-				if (root.Position - cfg.BaseCenter).Magnitude <= cfg.ReturnRadius then
-					WorldScanner.FirePrompts(cfg.PlaceKeywords, cfg.ReturnRadius + 8)
-					Util.ClickByKeywords(cfg.PlaceKeywords)
-					task.wait(0.25)
-				end
-				statusHeader.Text = string.format("%s | 기지까지 %.0fm", labelOf(currentState), (root.Position - cfg.BaseCenter).Magnitude)
-			elseif cfg.AutoSteal and healthPaused then
-				currentState = "Paused"
-				statusHeader.Text = string.format("정지 | 체력 %d", math.floor((hum :: Humanoid).Health))
-			elseif cfg.AutoSteal and cfg.NightPause and night then
-				currentState = "Idle"
-				statusHeader.Text = "대기 | 밤"
-			elseif cfg.AutoSteal then
-				local target = WorldScanner.PickBestEgg()
-				if target then
-					activeTargetName = string.format("%s [%s]", target.Name, labelOf(target.Rarity))
-					emptySince = os.clock()
-					if target.Distance <= cfg.StealRange then
-						currentState = "Stealing"
-						MovementController.LookAt(target.Part.Position)
-						local prompt = WorldScanner.EggPromptOf(target.Instance)
-						if prompt and typeof(fireproximityprompt) == "function" then
-							pcall(fireproximityprompt, prompt)
-						end
-						WorldScanner.FirePrompts(nil, cfg.StealRange)
-						local before = Stats.Stolen
-						task.wait(0.18)
-						if Util.IsCarrying() then
-							Stats.Stolen += 1
-							Util.Sound("ok")
-							if cfg.RareStop and RARE_TIER[target.Rarity] then
-								ConfigManager.Set("AutoSteal", false)
-								for _, paint in ipairs(repainters) do
-									paint()
-								end
-								Util.Toast("희귀 알 확보 → 자동 정지", RARITY_COLORS[target.Rarity])
-							end
-						elseif before == Stats.Stolen then
-							Stats.Failed += 1
-						end
-						statusHeader.Text = string.format("%s | %s (%.0fm)", labelOf(currentState), target.Name, target.Distance)
-					else
-						currentState = "Stealing"
-						MovementController.NavigateTo(target.Part.Position, cfg.InstantSteal)
-						statusHeader.Text = string.format("%s | %s (%.0fm)", labelOf(currentState), target.Name, target.Distance)
-					end
-				else
-					activeTargetName = "-"
-					currentState = "Idle"
-					statusHeader.Text = "대기 | 조건에 맞는 알 없음"
-					if cfg.AutoServerHop and os.clock() - emptySince >= cfg.HopAfter then
-						emptySince = os.clock()
-						ServerUtil.Hop()
-					end
-					if cfg.ZoneCycle and os.clock() - zoneSwitchAt >= cfg.ZoneCycleAfter then
-						zoneSwitchAt = os.clock()
-						local zones = WorldScanner.ScanZones()
-						if #zones > 0 then
-							MovementController.Teleport(zones[1].Center, cfg.TeleportSteps)
-						end
-					end
-				end
-			else
-				activeTargetName = "-"
-				currentState = if (cfg.AutoHatch or cfg.AutoUpgrade or cfg.AutoSell or cfg.AutoPlace or cfg.AutoRebirth) then "Farming" else "Idle"
-				statusHeader.Text = string.format("알 엔진 v3.7.2 | %s", labelOf(currentState))
-			end
-
-			if cfg.AutoHatch then
-				WorldScanner.FirePrompts(cfg.HatchKeywords, cfg.StealRange)
-			end
-			if cfg.AutoUpgrade then
-				WorldScanner.FirePrompts(cfg.UpgradeKeywords, cfg.StealRange)
-			end
-			if cfg.AutoSell then
-				WorldScanner.FirePrompts(cfg.SellKeywords, cfg.StealRange)
-			end
-			if cfg.AutoPlace and carrying and not cfg.AutoCarryReturn then
-				WorldScanner.FirePrompts(cfg.PlaceKeywords, cfg.StealRange)
-				Util.ClickByKeywords(cfg.PlaceKeywords)
-			end
-			if cfg.AutoRebirth then
-				WorldScanner.FirePrompts(cfg.RebirthKeywords, cfg.StealRange)
-				Util.ClickByKeywords(cfg.RebirthKeywords)
-			end
-
-			if (cfg.EggEsp or cfg.PlayerEsp) and os.clock() - lastEspUpdate >= cfg.EspRefreshInterval then
-				lastEspUpdate = os.clock()
-				EspRenderer.Sync()
-			end
-		else
-			activeTargetName = "-"
-			statusHeader.Text = "대기 | 캐릭터 없음"
-		end
-
-		task.wait(cfg.LoopInterval)
-	end
+    while gui and gui.Parent do
+        task.wait(1)
+        if not gui.Enabled then gui.Enabled = true end
+        if not 소환버튼.Parent then break end
+    end
 end)
 
--- 시작 마무리
-panel.Visible = true
-launcher.Visible = true
-setMinimized(false)
-task.defer(ensureOnScreen)
-task.delay(0.25, ensureOnScreen)
-task.delay(0.9, ensureOnScreen)
-WorldScanner.RefreshPromptCache(true)
-Util.Notify("알 엔진 v3.7.2", "로드 완료. RightShift = 패널 토글", 4)
-Util.Toast("v3.7.2 로드 | RightShift 토글", Color3.fromRGB(140, 200, 255))
-if #tabErrors > 0 then
-	Util.Toast("UI 오류 있음 → F9 확인", Color3.fromRGB(255, 160, 160))
+---------------------------------------------------------------------------
+-- 저장된 설정 적용
+---------------------------------------------------------------------------
+task.defer(function()
+    task.wait(0.3)
+    for _, 항목 in ipairs(기능) do
+        if 항목.종류 == "토글" and 허브.설정[항목.키] then
+            허브.위젯동기화(항목.키)
+            if 항목.켜짐 then pcall(항목.켜짐) end
+        end
+    end
+    gui.Enabled = true
+    본체.Visible = true
+    알림("로드 완료 — ≡ 로 창 토글 / × 로 삭제", Color3.fromRGB(120, 220, 140))
+end)
+
+---------------------------------------------------------------------------
+-- 언로드
+---------------------------------------------------------------------------
+local function 언로드()
+    for _, c in ipairs(허브.연결) do pcall(function() c:Disconnect() end) end
+    for _, f in ipairs(허브.해제) do pcall(f) end
+    정리(허브.esp) 정리(허브.발전기esp) 정리(허브.탈출구esp) 정리(허브.아이템esp) 정리(허브.소리esp)
+    pcall(스니퍼끄기)
+    pcall(신모드끄기)
+    pcall(function() 풀브라이트끄기() end)
+    pcall(function() 엑스레이끄기() end)
+    pcall(function() fps끄기() end)
+    if 플라이속도 then pcall(function() 플라이속도:Destroy() end) end
+    if 플라이자세 then pcall(function() 플라이자세:Destroy() end) end
+    경보gui:Destroy()
+    gui:Destroy()
+    print("[베니스] 언로드 완료")
 end
-print("[알 엔진 v3.7.2] 로드됨")
+허브.언로드 = 언로드
 
-(_G :: any).__EggEngineKR = { Destroy = cleanupAll }
+print("[베니스] 메가 허브 v5.3 로드 완료 — 화면 왼쪽 ≡ 버튼으로 창을 열고 닫으세요")

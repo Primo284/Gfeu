@@ -1,10 +1,9 @@
 --===========================================================================
---  포세이큰 메가 허브 [베니스] v5.3  —  올킬/신모드/터치텔포/모바일 대응
---  ≡ = 창 토글 / 제목줄 드래그 = 자유 이동 / — = 38px 축소 / × = 완전 삭제
+--  포세이큰 메가 허브 [베니스] v5.4  —  모바일 통합 대응
 --===========================================================================
 local 허브 = {
     이름 = "포세이큰 메가 허브",
-    버전 = "v5.3",
+    버전 = "v5.4",
     연결 = {},
     해제 = {},
     위젯 = {},
@@ -19,36 +18,27 @@ local 허브 = {
     키대기 = nil,
     저장파일 = "베니스_포세이큰_설정.json",
     설정 = {
-        -- 시각
         esp = false, 발전기esp = false, 탈출구esp = false, 아이템esp = false,
         소리esp = false, 풀브라이트 = false, 엑스레이 = false, 프리캠 = false,
         역할뷰어 = false, 위험경보 = false, 추적화살표 = false, 발전기진행도 = false,
         fov = 70, 줌거리 = 128, fps부스트 = false,
-        -- 이동
         속도 = false, 속도값 = 45, 무한점프 = false, 플라이 = false,
         노클립 = false, 오토닷지 = false, 플링 = false, 스턴해제 = false,
         터치텔포 = false, 텔포거리 = 60,
-        -- 생존자
         스태미나 = false, 자동수리 = false, 자동방어 = false, 자동탈출 = false,
         자동상호작용 = false, 디버프무효 = false, 준무적 = false, 무낙하뎀 = false,
         자동회복 = false, 신모드 = false,
-        -- 킬러
         히트오라 = false, 오라사거리 = 16, 에임어시스트 = false,
         히트박스 = false, 히트박스크기 = 6, 스킬연사 = false,
-        -- 올킬
         올킬자동 = false, 올킬간격 = 5, 올킬리모트 = true, 올킬체력 = true,
         올킬텔포 = false, 올킬도구 = true,
-        -- 스킨
         스킨자동 = false, 스킨이름 = "", 스니퍼 = false,
-        -- 머니
         통화동결 = false, 자동구매 = false, 리모트연사 = false,
         동결값 = 999999, 리모트이름 = "", 리모트인자 = "",
-        -- 서버
         afk방지 = false, 애니캔슬 = false, 리모트스팸 = false,
         크래셔 = false, 페이크렉 = false, 트랩무력화 = false,
         자동재입장 = false, 자동채팅 = false, 채팅스팸 = false,
         채팅내용 = "gg",
-        -- 키
         방어키 = Enum.KeyCode.F, 상호작용키 = Enum.KeyCode.E,
     },
 }
@@ -61,6 +51,7 @@ local 가상입력   = game:GetService("VirtualInputManager")
 local 가상유저   = game:GetService("VirtualUser")
 local 조명       = game:GetService("Lighting")
 local 코어GUI    = game:GetService("CoreGui")
+local GUI서비스  = game:GetService("GuiService")
 local 텔레포트   = game:GetService("TeleportService")
 local http       = game:GetService("HttpService")
 local 통계       = game:GetService("Stats")
@@ -124,6 +115,15 @@ local function 리모트찾기(이름)
     end
 end
 
+local 리모트캐시 = {}
+local function 전체리모트()
+    if #리모트캐시 > 0 then return 리모트캐시 end
+    for _, d in ipairs(복제저장소:GetDescendants()) do
+        if d:IsA("RemoteEvent") then table.insert(리모트캐시, d) end
+    end
+    return 리모트캐시
+end
+
 local function 인자해석(s)
     local 결과 = {}
     for 토큰 in string.gmatch(s or "", "[^,]+") do
@@ -137,7 +137,15 @@ local function 인자해석(s)
 end
 
 local function 정리(t)
-    for _, o in pairs(t) do pcall(function() o:Destroy() end) end
+    for _, o in pairs(t) do
+        if typeof(o) == "Instance" then
+            pcall(function() o:Destroy() end)
+        elseif type(o) == "table" then
+            for _, x in pairs(o) do
+                if typeof(x) == "Instance" then pcall(function() x:Destroy() end) end
+            end
+        end
+    end
     table.clear(t)
 end
 
@@ -179,7 +187,7 @@ end
 pcall(설정복원)
 
 ---------------------------------------------------------------------------
--- GUI 뼈대 (모바일 안전 부모 지정)
+-- GUI 뼈대
 ---------------------------------------------------------------------------
 local playerGui = 나:WaitForChild("PlayerGui")
 
@@ -193,31 +201,28 @@ end)
 local gui = Instance.new("ScreenGui")
 gui.Name = "베니스_메가_v5"
 gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
+gui.IgnoreGuiInset = false
 gui.DisplayOrder = 2147483647
 gui.Enabled = true
 
-local 부모설정됨 = false
-if gethui then
-    pcall(function()
-        gui.Parent = gethui()
-        부모설정됨 = true
-    end)
-end
-if not 부모설정됨 then
-    pcall(function()
-        gui.Parent = 코어GUI
-        부모설정됨 = true
-    end)
-end
-if not 부모설정됨 then
-    gui.Parent = playerGui
+local 부모 = nil
+if gethui then pcall(function() gui.Parent = gethui() 부모 = gui.Parent end) end
+if not 부모 then pcall(function() gui.Parent = 코어GUI 부모 = gui.Parent end) end
+if not 부모 then gui.Parent = playerGui end
+
+local 카메라 = 월드.CurrentCamera
+local function 화면()
+    local vp = 카메라 and 카메라.ViewportSize
+    return vp or Vector2.new(1280, 720)
 end
 
 local 본체 = Instance.new("Frame")
 본체.Name = "창"
-본체.Size = UDim2.fromOffset(276, 540)
-본체.Position = UDim2.fromOffset(24, 60)
+본체.Size = UDim2.fromOffset(
+    math.clamp(화면().X - 70, 240, 300),
+    math.clamp(화면().Y - 16, 220, 560)
+)
+본체.Position = UDim2.fromOffset(58, 8)
 본체.BackgroundColor3 = Color3.fromRGB(15, 15, 19)
 본체.BorderSizePixel = 0
 본체.ClipsDescendants = true
@@ -234,7 +239,7 @@ local 테두리 = Instance.new("UIStroke")
 테두리.Parent = 본체
 
 local 상단 = Instance.new("Frame")
-상단.Size = UDim2.new(1, 0, 0, 26)
+상단.Size = UDim2.new(1, 0, 0, 30)
 상단.BackgroundColor3 = Color3.fromRGB(24, 24, 31)
 상단.BorderSizePixel = 0
 상단.ZIndex = 12
@@ -245,7 +250,7 @@ local 상단모서리 = Instance.new("UICorner")
 상단모서리.Parent = 상단
 
 local 제목 = Instance.new("TextLabel")
-제목.Size = UDim2.new(1, -84, 1, 0)
+제목.Size = UDim2.new(1, -80, 1, 0)
 제목.Position = UDim2.fromOffset(10, 0)
 제목.BackgroundTransparency = 1
 제목.Text = 허브.이름 .. "  " .. 허브.버전
@@ -258,7 +263,7 @@ local 제목 = Instance.new("TextLabel")
 
 local 역할표시 = Instance.new("TextLabel")
 역할표시.Size = UDim2.fromOffset(150, 14)
-역할표시.Position = UDim2.fromOffset(10, 25)
+역할표시.Position = UDim2.fromOffset(10, 28)
 역할표시.BackgroundTransparency = 1
 역할표시.Text = "역할: 판별중"
 역할표시.TextColor3 = Color3.fromRGB(140, 140, 152)
@@ -270,12 +275,12 @@ local 역할표시 = Instance.new("TextLabel")
 
 local function 상단버튼(글자, x, 색)
     local b = Instance.new("TextButton")
-    b.Size = UDim2.fromOffset(22, 18)
-    b.Position = UDim2.new(1, x, 0, 4)
+    b.Size = UDim2.fromOffset(30, 24)
+    b.Position = UDim2.new(1, x, 0, 3)
     b.BackgroundColor3 = 색
     b.Text = 글자
     b.Font = Enum.Font.GothamBold
-    b.TextSize = 12
+    b.TextSize = 14
     b.TextColor3 = Color3.fromRGB(230, 230, 236)
     b.AutoButtonColor = false
     b.ZIndex = 14
@@ -284,16 +289,15 @@ local function 상단버튼(글자, x, 색)
     return b
 end
 
-local 닫기버튼 = 상단버튼("×", -26, Color3.fromRGB(96, 40, 40))
-local 접기버튼 = 상단버튼("—", -50, Color3.fromRGB(44, 44, 54))
+local 닫기버튼 = 상단버튼("×", -34, Color3.fromRGB(96, 40, 40))
+local 접기버튼 = 상단버튼("—", -66, Color3.fromRGB(44, 44, 54))
 
--- 탭
 local 탭들 = {}
 local 탭이름 = { "시각", "이동", "생존자", "킬러", "머니", "서버", "도구" }
 
 local 탭바 = Instance.new("Frame")
-탭바.Size = UDim2.new(1, -20, 0, 22)
-탭바.Position = UDim2.fromOffset(10, 43)
+탭바.Size = UDim2.new(1, -20, 0, 24)
+탭바.Position = UDim2.fromOffset(10, 46)
 탭바.BackgroundTransparency = 1
 탭바.ZIndex = 12
 탭바.Parent = 본체
@@ -302,8 +306,8 @@ local 탭정렬 = Instance.new("UIListLayout", 탭바)
 탭정렬.Padding = UDim.new(0, 2)
 
 local 검색 = Instance.new("TextBox")
-검색.Size = UDim2.new(1, -20, 0, 22)
-검색.Position = UDim2.fromOffset(10, 69)
+검색.Size = UDim2.new(1, -20, 0, 24)
+검색.Position = UDim2.fromOffset(10, 74)
 검색.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
 검색.TextColor3 = Color3.fromRGB(200, 210, 230)
 검색.PlaceholderText = "기능 검색..."
@@ -317,8 +321,8 @@ local 검색 = Instance.new("TextBox")
 Instance.new("UICorner", 검색).CornerRadius = UDim.new(0, 5)
 
 local 페이지보관 = Instance.new("Frame")
-페이지보관.Size = UDim2.new(1, -20, 1, -122)
-페이지보관.Position = UDim2.fromOffset(10, 95)
+페이지보관.Size = UDim2.new(1, -20, 1, -130)
+페이지보관.Position = UDim2.fromOffset(10, 102)
 페이지보관.BackgroundTransparency = 1
 페이지보관.ZIndex = 12
 페이지보관.Parent = 본체
@@ -336,13 +340,13 @@ local 상태바 = Instance.new("TextLabel")
 상태바.Parent = 본체
 
 local 크기조절 = Instance.new("TextButton")
-크기조절.Size = UDim2.fromOffset(14, 14)
-크기조절.Position = UDim2.new(1, -16, 1, -16)
+크기조절.Size = UDim2.fromOffset(18, 18)
+크기조절.Position = UDim2.new(1, -20, 1, -20)
 크기조절.BackgroundTransparency = 1
 크기조절.Text = "◢"
 크기조절.TextColor3 = Color3.fromRGB(120, 120, 135)
 크기조절.Font = Enum.Font.GothamBold
-크기조절.TextSize = 10
+크기조절.TextSize = 11
 크기조절.ZIndex = 14
 크기조절.Parent = 본체
 
@@ -476,43 +480,67 @@ local 화살표 = Instance.new("TextLabel")
 ---------------------------------------------------------------------------
 -- ESP
 ---------------------------------------------------------------------------
+local function esp정리(p)
+    local d = 허브.esp[p]
+    if not d then return end
+    for _, c in ipairs(d.연결) do pcall(function() c:Disconnect() end) end
+    table.clear(d.연결)
+    if d.hl then pcall(function() d.hl:Destroy() end) end
+    if d.bb then pcall(function() d.bb:Destroy() end) end
+    d.hl, d.bb, d.lbl = nil, nil, nil
+end
+
+local function esp생성(p, ch)
+    local d = 허브.esp[p]
+    if not d or not ch or not ch.Parent then return end
+    if d.hl then pcall(function() d.hl:Destroy() end) end
+    if d.bb then pcall(function() d.bb:Destroy() end) end
+
+    local hl = Instance.new("Highlight")
+    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    hl.FillTransparency = 0.72
+    hl.OutlineTransparency = 0
+    hl.Adornee = ch
+    hl.Parent = ch
+
+    local bb = Instance.new("BillboardGui")
+    bb.Size = UDim2.fromOffset(160, 34)
+    bb.StudsOffset = Vector3.new(0, 3.4, 0)
+    bb.AlwaysOnTop = true
+    bb.Adornee = ch
+    bb.Parent = ch
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.fromScale(1, 1)
+    lbl.BackgroundTransparency = 1
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 11
+    lbl.TextStrokeTransparency = 0.3
+    lbl.Text = p.Name
+    lbl.Parent = bb
+
+    d.hl, d.bb, d.lbl = hl, bb, lbl
+end
+
 local function esp추가(p)
     if p == 나 or 허브.esp[p] then return end
-    task.spawn(function()
-        local ch = p.Character or p.CharacterAdded:Wait()
-        if not ch or not p.Parent then return end
-        local hl = Instance.new("Highlight")
-        hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-        hl.FillTransparency = 0.72
-        hl.OutlineTransparency = 0
-        hl.Adornee = ch
-        hl.Parent = ch
+    local d = { 연결 = {} }
+    허브.esp[p] = d
+    table.insert(d.연결, p.CharacterAdded:Connect(function(ch)
+        task.wait(0.25)
+        if 허브.esp[p] and 허브.설정.esp then esp생성(p, ch) end
+    end))
+    table.insert(d.연결, p.CharacterRemoving:Connect(function()
+        if d.hl then pcall(function() d.hl:Destroy() end) d.hl = nil end
+        if d.bb then pcall(function() d.bb:Destroy() end) d.bb = nil end
+        d.lbl = nil
+    end))
+    esp생성(p, p.Character)
+end
 
-        local bb = Instance.new("BillboardGui")
-        bb.Size = UDim2.fromOffset(160, 34)
-        bb.StudsOffset = Vector3.new(0, 3.4, 0)
-        bb.AlwaysOnTop = true
-        bb.Adornee = ch
-        bb.Parent = ch
-
-        local lbl = Instance.new("TextLabel")
-        lbl.Size = UDim2.fromScale(1, 1)
-        lbl.BackgroundTransparency = 1
-        lbl.Font = Enum.Font.GothamBold
-        lbl.TextSize = 11
-        lbl.TextStrokeTransparency = 0.3
-        lbl.Text = p.Name
-        lbl.Parent = bb
-
-        허브.esp[p] = { hl = hl, bb = bb, lbl = lbl }
-        p.CharacterRemoving:Connect(function()
-            if 허브.esp[p] then
-                pcall(function() 허브.esp[p].hl:Destroy() end)
-                pcall(function() 허브.esp[p].bb:Destroy() end)
-                허브.esp[p] = nil
-            end
-        end)
-    end)
+local function esp전체끄기()
+    for p in pairs(허브.esp) do esp정리(p) end
+    table.clear(허브.esp)
 end
 
 local function 부품표시(부품, 색, 이름, 목록)
@@ -536,14 +564,14 @@ local function 부품표시(부품, 색, 이름, 목록)
     t.TextColor3 = 색
     t.Text = 이름
     t.Parent = bb
-    목록[부품] = hl
-    table.insert(목록, bb)
+    목록[부품] = { hl, bb }
 end
 
 ---------------------------------------------------------------------------
 -- 체력 / 신모드
 ---------------------------------------------------------------------------
 local 원래최대체력 = 100
+local 원래관절 = true
 
 local function 풀피()
     local h = 휴먼()
@@ -556,6 +584,7 @@ local function 신모드켜기()
     local h = 휴먼()
     if not h then return end
     원래최대체력 = h.MaxHealth
+    원래관절 = h.BreakJointsOnDeath
     pcall(function() h.BreakJointsOnDeath = false end)
     pcall(function() h.MaxHealth = 1000 end)
     pcall(function() h.Health = 1000 end)
@@ -567,12 +596,12 @@ local function 신모드끄기()
     if not h then return end
     pcall(function() h.MaxHealth = 원래최대체력 end)
     pcall(function() h.Health = 원래최대체력 end)
-    pcall(function() h.BreakJointsOnDeath = true end)
+    pcall(function() h.BreakJointsOnDeath = 원래관절 end)
     알림("신모드 OFF", Color3.fromRGB(180, 180, 190))
 end
 
 ---------------------------------------------------------------------------
--- [신규] 올킬 엔진 (본인 제외)
+-- 올킬 엔진
 ---------------------------------------------------------------------------
 local 공격키워드 = {
     "kill", "attack", "slash", "hit", "damage", "swing",
@@ -581,21 +610,18 @@ local 공격키워드 = {
 
 local function 공격리모트수집()
     local 목록 = {}
-    for _, d in ipairs(복제저장소:GetDescendants()) do
-        if d:IsA("RemoteEvent") then
-            local n = d.Name:lower()
-            for _, k in ipairs(공격키워드) do
-                if n:find(k) then
-                    table.insert(목록, d)
-                    break
-                end
+    for _, d in ipairs(전체리모트()) do
+        local n = d.Name:lower()
+        for _, k in ipairs(공격키워드) do
+            if n:find(k) then
+                table.insert(목록, d)
+                break
             end
         end
     end
     return 목록
 end
 
--- 본인은 절대 포함하지 않음
 local function 생존자목록()
     local t = {}
     for _, p in ipairs(플레이어:GetPlayers()) do
@@ -622,42 +648,39 @@ local function 올킬실행()
     local r = 루트()
 
     for _, x in ipairs(대상) do
-        if x.p ~= 나 then
-            local xr = x.ch:FindFirstChild("HumanoidRootPart")
+        local xr = x.ch:FindFirstChild("HumanoidRootPart")
 
-            if 허브.설정.올킬텔포 and r and xr then
-                pcall(function() r.CFrame = xr.CFrame * CFrame.new(0, 0, 3) end)
-                task.wait(0.05)
-            end
+        if 허브.설정.올킬텔포 and r and xr then
+            pcall(function() r.CFrame = xr.CFrame * CFrame.new(0, 0, 3) end)
+            task.wait(0.05)
+        end
 
-            if 허브.설정.올킬도구 then
-                local 도구 = 나.Character and 나.Character:FindFirstChildOfClass("Tool")
-                if 도구 then
-                    if r and xr then
-                        pcall(function() r.CFrame = CFrame.lookAt(r.Position, xr.Position) end)
-                    end
-                    pcall(function() 도구:Activate() end)
+        if 허브.설정.올킬도구 then
+            local 도구 = 나.Character and 나.Character:FindFirstChildOfClass("Tool")
+            if 도구 then
+                if r and xr then
+                    pcall(function() r.CFrame = CFrame.lookAt(r.Position, xr.Position) end)
                 end
+                pcall(function() 도구:Activate() end)
             end
+        end
 
-            for _, ev in ipairs(리모트) do
-                pcall(function() ev:FireServer(x.ch) end)
-                pcall(function() ev:FireServer(x.h) end)
-                pcall(function() ev:FireServer(x.p) end)
-                pcall(function() ev:FireServer(x.ch, 100) end)
-                pcall(function() ev:FireServer(x.p, 100) end)
-                pcall(function() ev:FireServer(x.ch, x.h, 100) end)
-                pcall(function() ev:FireServer() end)
-            end
+        for _, ev in ipairs(리모트) do
+            pcall(function() ev:FireServer(x.ch) end)
+            pcall(function() ev:FireServer(x.h) end)
+            pcall(function() ev:FireServer(x.p) end)
+            pcall(function() ev:FireServer(x.ch, 100) end)
+            pcall(function() ev:FireServer(x.p, 100) end)
+            pcall(function() ev:FireServer(x.ch, x.h, 100) end)
+            pcall(function() ev:FireServer() end)
+        end
 
-            if 허브.설정.올킬체력 then
-                pcall(function() x.h:TakeDamage(9999) end)
-                pcall(function() x.h.Health = 0 end)
-            end
+        if 허브.설정.올킬체력 then
+            pcall(function() x.h:TakeDamage(9999) end)
+            pcall(function() x.h.Health = 0 end)
         end
     end
 
-    -- 올킬 후 본인은 무조건 풀피 복구
     task.defer(function()
         task.wait(0.15)
         풀피()
@@ -668,7 +691,7 @@ end
 허브.올킬 = 올킬실행
 
 ---------------------------------------------------------------------------
--- [신규] 스킨 엔진
+-- 스킨 엔진
 ---------------------------------------------------------------------------
 local 스킨키워드 = { "skin", "cosmetic", "outfit", "char", "model", "variant" }
 local 스킨리모트키워드 = { "skin", "char", "cosmetic", "outfit", "equip", "unlock", "own", "buy", "change" }
@@ -803,11 +826,10 @@ end
 local 기능 = {}
 local function 등록(항목) table.insert(기능, 항목) end
 
--- 시각 탭
 등록({ 종류 = "소제목", 구역 = 1, 이름 = "ESP" })
 등록({ 종류 = "토글", 구역 = 1, 이름 = "플레이어 ESP (거리/체력)", 키 = "esp",
     켜짐 = function() for _, p in ipairs(플레이어:GetPlayers()) do esp추가(p) end end,
-    꺼짐 = function() 정리(허브.esp) end })
+    꺼짐 = function() esp전체끄기() end })
 등록({ 종류 = "토글", 구역 = 1, 이름 = "발전기 ESP", 키 = "발전기esp",
     켜짐 = function()
         for _, d in ipairs(월드:GetDescendants()) do
@@ -844,9 +866,9 @@ local function 등록(항목) table.insert(기능, 항목) end
 등록({ 종류 = "토글", 구역 = 1, 이름 = "위험 경보", 키 = "위험경보" })
 등록({ 종류 = "토글", 구역 = 1, 이름 = "킬러 추적 화살표", 키 = "추적화살표" })
 등록({ 종류 = "토글", 구역 = 1, 이름 = "역할 / 스탯 뷰어", 키 = "역할뷰어" })
-등록({ 종류 = "패널", 구역 = 1, 이름 = "뷰어", 키 = "역할뷰어" })
+등록({ 종류 = "패널", 구역 = 1, 이름 = "뷰어", 키 = "역할뷰어_패널" })
 등록({ 종류 = "토글", 구역 = 1, 이름 = "발전기 진행도", 키 = "발전기진행도" })
-등록({ 종류 = "패널", 구역 = 1, 이름 = "진행도", 키 = "발전기진행도" })
+등록({ 종류 = "패널", 구역 = 1, 이름 = "진행도", 키 = "발전기진행도_패널" })
 
 등록({ 종류 = "소제목", 구역 = 1, 이름 = "렌더링" })
 등록({ 종류 = "토글", 구역 = 1, 이름 = "풀브라이트", 키 = "풀브라이트" })
@@ -856,12 +878,11 @@ local function 등록(항목) table.insert(기능, 항목) end
 등록({ 종류 = "슬라이더", 구역 = 1, 이름 = "카메라 줌 거리", 키 = "줌거리", 최소 = 12, 최대 = 400, 단위 = 20 })
 등록({ 종류 = "토글", 구역 = 1, 이름 = "프리캠", 키 = "프리캠" })
 
--- 이동 탭
 등록({ 종류 = "소제목", 구역 = 2, 이름 = "이동" })
 등록({ 종류 = "슬라이더", 구역 = 2, 이름 = "속도", 키 = "속도값", 최소 = 16, 최대 = 200, 단위 = 5 })
 등록({ 종류 = "토글", 구역 = 2, 이름 = "속도 적용", 키 = "속도" })
 등록({ 종류 = "토글", 구역 = 2, 이름 = "무한 점프", 키 = "무한점프" })
-등록({ 종류 = "토글", 구역 = 2, 이름 = "플라이 (모바일: 퀵바 사용)", 키 = "플라이" })
+등록({ 종류 = "토글", 구역 = 2, 이름 = "플라이 (퀵바 사용)", 키 = "플라이" })
 등록({ 종류 = "토글", 구역 = 2, 이름 = "노클립", 키 = "노클립" })
 등록({ 종류 = "토글", 구역 = 2, 이름 = "오토 닷지", 키 = "오토닷지" })
 등록({ 종류 = "토글", 구역 = 2, 이름 = "플링 (회전)", 키 = "플링" })
@@ -904,10 +925,9 @@ end })
             end
         end
     end
-    if 대상 then 루트().CFrame = 대상.CFrame * CFrame.new(0, 0, 3) end
+    if 대상 then r.CFrame = 대상.CFrame * CFrame.new(0, 0, 3) end
 end })
 
--- 생존자 탭
 등록({ 종류 = "소제목", 구역 = 3, 이름 = "체력", 색 = Color3.fromRGB(120, 255, 170) })
 등록({ 종류 = "버튼", 구역 = 3, 이름 = "풀피 회복 (즉시)", 실행 = function()
     풀피()
@@ -926,7 +946,6 @@ end })
 등록({ 종류 = "토글", 구역 = 3, 이름 = "준무적 (피격 복구)", 키 = "준무적" })
 등록({ 종류 = "토글", 구역 = 3, 이름 = "낙하 피해 무시", 키 = "무낙하뎀" })
 
--- 킬러 탭
 등록({ 종류 = "소제목", 구역 = 4, 이름 = "킬러", 색 = Color3.fromRGB(255, 100, 100) })
 등록({ 종류 = "슬라이더", 구역 = 4, 이름 = "오라 사거리", 키 = "오라사거리", 최소 = 6, 최대 = 40, 단위 = 2 })
 등록({ 종류 = "토글", 구역 = 4, 이름 = "히트 오라", 키 = "히트오라" })
@@ -949,9 +968,8 @@ end })
     알림(("%d개 후보 출력 (콘솔)"):format(#목록), Color3.fromRGB(255, 180, 100))
 end })
 
--- 머니 탭
 등록({ 종류 = "소제목", 구역 = 5, 이름 = "재화", 색 = Color3.fromRGB(255, 220, 90) })
-등록({ 종류 = "패널", 구역 = 5, 이름 = "재화", 키 = "재화상자", 항상 = true })
+등록({ 종류 = "패널", 구역 = 5, 이름 = "재화", 키 = "재화상자" })
 등록({ 종류 = "버튼", 구역 = 5, 이름 = "재화 스캔", 실행 = function()
     table.clear(허브.재화)
     local 줄들 = {}
@@ -1010,7 +1028,6 @@ end })
     알림(("%d개 후보 (콘솔 확인)"):format(개수), Color3.fromRGB(255, 180, 100))
 end })
 
--- 서버 탭
 등록({ 종류 = "소제목", 구역 = 6, 이름 = "네트워크", 색 = Color3.fromRGB(200, 160, 255) })
 등록({ 종류 = "토글", 구역 = 6, 이름 = "AFK 방지", 키 = "afk방지" })
 등록({ 종류 = "토글", 구역 = 6, 이름 = "애니메이션 캔슬", 키 = "애니캔슬" })
@@ -1024,11 +1041,14 @@ end })
 등록({ 종류 = "토글", 구역 = 6, 이름 = "자동 채팅 (10초)", 키 = "자동채팅" })
 등록({ 종류 = "토글", 구역 = 6, 이름 = "채팅 스팸", 키 = "채팅스팸" })
 
--- 도구 탭
 등록({ 종류 = "소제목", 구역 = 7, 이름 = "창", 색 = Color3.fromRGB(180, 200, 255) })
 등록({ 종류 = "버튼", 구역 = 7, 이름 = "창 위치 초기화", 실행 = function()
     if 허브.접힘 then 허브.접기적용(false) end
-    본체.Position = UDim2.fromOffset(24, 60)
+    본체.Size = UDim2.fromOffset(
+        math.clamp(화면().X - 70, 240, 300),
+        math.clamp(화면().Y - 16, 220, 560)
+    )
+    본체.Position = UDim2.fromOffset(58, 8)
     본체.Visible = true
     gui.Enabled = true
     알림("창 위치 초기화", Color3.fromRGB(180, 200, 255))
@@ -1132,7 +1152,7 @@ local function 위젯생성(항목)
 
     elseif 항목.종류 == "토글" then
         요소 = Instance.new("TextButton")
-        요소.Size = UDim2.new(1, 0, 0, 26)
+        요소.Size = UDim2.new(1, 0, 0, 30)
         요소.BackgroundColor3 = Color3.fromRGB(32, 32, 40)
         요소.TextColor3 = Color3.fromRGB(196, 196, 204)
         요소.Font = 글꼴
@@ -1157,29 +1177,29 @@ local function 위젯생성(항목)
 
     elseif 항목.종류 == "슬라이더" then
         요소 = Instance.new("Frame")
-        요소.Size = UDim2.new(1, 0, 0, 26)
+        요소.Size = UDim2.new(1, 0, 0, 30)
         요소.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
         요소.Parent = pg
         Instance.new("UICorner", 요소).CornerRadius = UDim.new(0, 5)
 
         local 마이너스 = Instance.new("TextButton")
-        마이너스.Size = UDim2.fromOffset(24, 26)
+        마이너스.Size = UDim2.fromOffset(30, 30)
         마이너스.BackgroundColor3 = Color3.fromRGB(44, 44, 54)
         마이너스.Text = "-"
         마이너스.Font = 글꼴
-        마이너스.TextSize = 12
+        마이너스.TextSize = 14
         마이너스.TextColor3 = Color3.fromRGB(220, 220, 230)
         마이너스.Parent = 요소
         Instance.new("UICorner", 마이너스).CornerRadius = UDim.new(0, 5)
 
         local 플러스 = 마이너스:Clone()
-        플러스.Position = UDim2.new(1, -24, 0, 0)
+        플러스.Position = UDim2.new(1, -30, 0, 0)
         플러스.Text = "+"
         플러스.Parent = 요소
 
         local 표시 = Instance.new("TextLabel")
-        표시.Size = UDim2.new(1, -56, 1, 0)
-        표시.Position = UDim2.fromOffset(28, 0)
+        표시.Size = UDim2.new(1, -68, 1, 0)
+        표시.Position = UDim2.fromOffset(34, 0)
         표시.BackgroundTransparency = 1
         표시.Font = 글꼴
         표시.TextSize = 10
@@ -1199,7 +1219,7 @@ local function 위젯생성(항목)
 
     elseif 항목.종류 == "버튼" then
         요소 = Instance.new("TextButton")
-        요소.Size = UDim2.new(1, 0, 0, 26)
+        요소.Size = UDim2.new(1, 0, 0, 30)
         요소.BackgroundColor3 = Color3.fromRGB(52, 46, 96)
         요소.TextColor3 = Color3.fromRGB(215, 210, 255)
         요소.Font = 글꼴
@@ -1214,7 +1234,7 @@ local function 위젯생성(항목)
 
     elseif 항목.종류 == "입력" then
         요소 = Instance.new("TextBox")
-        요소.Size = UDim2.new(1, 0, 0, 26)
+        요소.Size = UDim2.new(1, 0, 0, 30)
         요소.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
         요소.TextColor3 = Color3.fromRGB(200, 230, 200)
         요소.PlaceholderText = 항목.안내
@@ -1231,7 +1251,7 @@ local function 위젯생성(항목)
 
     elseif 항목.종류 == "패널" then
         요소 = Instance.new("TextBox")
-        요소.Size = UDim2.new(1, 0, 0, 100)
+        요소.Size = UDim2.new(1, 0, 0, 110)
         요소.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
         요소.TextColor3 = Color3.fromRGB(170, 220, 180)
         요소.Font = Enum.Font.Code
@@ -1240,6 +1260,7 @@ local function 위젯생성(항목)
         요소.TextYAlignment = Enum.TextYAlignment.Top
         요소.Multiline = true
         요소.TextEditable = false
+        요소.Selectable = false
         요소.Text = 항목.이름 .. " 대기"
         요소.Parent = pg
         Instance.new("UICorner", 요소).CornerRadius = UDim.new(0, 5)
@@ -1249,7 +1270,7 @@ local function 위젯생성(항목)
 
     if 요소 then
         요소:SetAttribute("검색어", 항목.이름)
-        table.insert(허브.해제, function() pcall(function() 요소:Destroy() end) end)
+        해제등록(function() pcall(function() 요소:Destroy() end) end)
     end
 end
 
@@ -1272,7 +1293,7 @@ end
     local q = 검색.Text:lower()
     for _, 항목 in ipairs(기능) do
         for _, t in ipairs(탭들[항목.구역].페이지:GetChildren()) do
-            if t:GetAttribute("검색어") == 항목.이름 then
+            if t:IsA("GuiObject") and t:GetAttribute("검색어") == 항목.이름 then
                 t.Visible = (q == "" or 항목.이름:lower():find(q) ~= nil)
             end
         end
@@ -1280,21 +1301,21 @@ end
 end)
 
 ---------------------------------------------------------------------------
--- [신규] 화면 고정 ≡ 버튼 (모바일 재호출)
+-- 소환 버튼
 ---------------------------------------------------------------------------
 local 소환버튼 = Instance.new("TextButton")
-소환버튼.Size = UDim2.fromOffset(30, 30)
-소환버튼.Position = UDim2.fromOffset(4, 4)
+소환버튼.Size = UDim2.fromOffset(44, 44)
+소환버튼.Position = UDim2.fromOffset(8, 8)
 소환버튼.BackgroundColor3 = Color3.fromRGB(58, 52, 110)
 소환버튼.BackgroundTransparency = 0.15
 소환버튼.Text = "≡"
 소환버튼.Font = Enum.Font.GothamBold
-소환버튼.TextSize = 16
+소환버튼.TextSize = 20
 소환버튼.TextColor3 = Color3.fromRGB(230, 230, 240)
 소환버튼.AutoButtonColor = false
 소환버튼.ZIndex = 40
 소환버튼.Parent = gui
-Instance.new("UICorner", 소환버튼).CornerRadius = UDim.new(0, 6)
+Instance.new("UICorner", 소환버튼).CornerRadius = UDim.new(0, 8)
 
 소환버튼.MouseButton1Click:Connect(function()
     본체.Visible = not 본체.Visible
@@ -1305,11 +1326,11 @@ Instance.new("UICorner", 소환버튼).CornerRadius = UDim.new(0, 6)
 end)
 
 ---------------------------------------------------------------------------
--- [신규] 모바일 퀵바 (플라이 조작 포함)
+-- 퀵바
 ---------------------------------------------------------------------------
 local 퀵바 = Instance.new("Frame")
-퀵바.Size = UDim2.fromOffset(40, 0)
-퀵바.Position = UDim2.fromOffset(4, 40)
+퀵바.Size = UDim2.fromOffset(44, 0)
+퀵바.Position = UDim2.fromOffset(8, 60)
 퀵바.BackgroundTransparency = 1
 퀵바.ZIndex = 39
 퀵바.Parent = gui
@@ -1320,7 +1341,7 @@ local 퀵정렬 = Instance.new("UIListLayout", 퀵바)
 
 local function 퀵버튼(글자, 색, 눌림)
     local b = Instance.new("TextButton")
-    b.Size = UDim2.fromOffset(38, 30)
+    b.Size = UDim2.fromOffset(42, 36)
     b.BackgroundColor3 = 색
     b.BackgroundTransparency = 0.12
     b.Text = 글자
@@ -1370,23 +1391,17 @@ local 퀵텔포 = 퀵버튼("텔포", Color3.fromRGB(60, 60, 90), nil)
     설정저장()
 end)
 
-local 퀵전진 = 퀵버튼("▲", Color3.fromRGB(40, 90, 60), function(누름)
-    플라이전진 = 누름
-end)
+퀵버튼("▲", Color3.fromRGB(40, 90, 60), function(누름) 플라이전진 = 누름 end)
 
 local function 고도이동(d)
     local r = 루트()
     if r then r.CFrame = r.CFrame + Vector3.new(0, d, 0) end
 end
-local 퀵상승 = 퀵버튼("＋", Color3.fromRGB(40, 70, 100), function(누름)
-    if 누름 then 고도이동(4) end
-end)
-local 퀵하강 = 퀵버튼("－", Color3.fromRGB(40, 70, 100), function(누름)
-    if 누름 then 고도이동(-4) end
-end)
+퀵버튼("＋", Color3.fromRGB(40, 70, 100), function(누름) if 누름 then 고도이동(4) end end)
+퀵버튼("－", Color3.fromRGB(40, 70, 100), function(누름) if 누름 then 고도이동(-4) end end)
 
 ---------------------------------------------------------------------------
--- 창 이동 / 축소 / 삭제 (자유 이동, 클램프 없음)
+-- 창 이동 / 축소 / 삭제
 ---------------------------------------------------------------------------
 local 원래크기 = 본체.Size
 local 원래위치 = 본체.Position
@@ -1405,7 +1420,7 @@ local 원래위치 = 본체.Position
         닫기버튼.Visible = false
         크기조절.Visible = false
         상단.Size = UDim2.fromScale(1, 1)
-        접기버튼.Position = UDim2.new(0.5, -11, 0.5, -9)
+        접기버튼.Position = UDim2.new(0.5, -15, 0.5, -12)
         접기버튼.Text = "▢"
         접기버튼.BackgroundColor3 = Color3.fromRGB(58, 52, 110)
     else
@@ -1419,8 +1434,8 @@ local 원래위치 = 본체.Position
         상태바.Visible = true
         닫기버튼.Visible = true
         크기조절.Visible = true
-        상단.Size = UDim2.new(1, 0, 0, 26)
-        접기버튼.Position = UDim2.new(1, -50, 0, 4)
+        상단.Size = UDim2.new(1, 0, 0, 30)
+        접기버튼.Position = UDim2.new(1, -66, 0, 3)
         접기버튼.Text = "—"
         접기버튼.BackgroundColor3 = Color3.fromRGB(44, 44, 54)
     end
@@ -1432,15 +1447,23 @@ end
     if 허브.언로드 then 허브.언로드() end
 end)
 
-local 드래그시작위치, 드래그시작마우스, 드래그모드
+local 드래그시작위치, 드래그시작포인터, 드래그모드
+local 최근포인터 = Vector2.zero
+
+연결객체(입력.InputChanged:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseMovement
+        or i.UserInputType == Enum.UserInputType.Touch then
+        최근포인터 = Vector2.new(i.Position.X, i.Position.Y)
+    end
+end))
 
 상단.InputBegan:Connect(function(i)
     if i.UserInputType == Enum.UserInputType.MouseButton1
         or i.UserInputType == Enum.UserInputType.Touch then
         허브.끄는중 = true
         드래그모드 = "이동"
-        드래그시작위치 = 본체.Position
-        드래그시작마우스 = 입력:GetMouseLocation()
+        드래그시작위치 = 본체.AbsolutePosition
+        드래그시작포인터 = Vector2.new(i.Position.X, i.Position.Y)
     elseif i.UserInputType == Enum.UserInputType.MouseButton2 then
         허브.접기적용(not 허브.접힘)
     end
@@ -1451,8 +1474,8 @@ end)
         or i.UserInputType == Enum.UserInputType.Touch then
         허브.끄는중 = true
         드래그모드 = "크기"
-        드래그시작위치 = 본체.Size
-        드래그시작마우스 = 입력:GetMouseLocation()
+        드래그시작위치 = 본체.AbsoluteSize
+        드래그시작포인터 = Vector2.new(i.Position.X, i.Position.Y)
     end
 end)
 
@@ -1461,6 +1484,23 @@ end)
         or i.UserInputType == Enum.UserInputType.Touch then
         허브.끄는중 = false
         드래그모드 = nil
+    end
+end))
+
+연결객체(렌더.RenderStepped:Connect(function()
+    if not 허브.끄는중 or not 드래그시작포인터 then return end
+    local 이동량 = 최근포인터 - 드래그시작포인터
+    local vp = 화면()
+    if 드래그모드 == "이동" then
+        local x = math.clamp(드래그시작위치.X + 이동량.X, 0, math.max(0, vp.X - 본체.AbsoluteSize.X))
+        local y = math.clamp(드래그시작위치.Y + 이동량.Y, 0, math.max(0, vp.Y - 본체.AbsoluteSize.Y))
+        본체.Position = UDim2.fromOffset(x, y)
+    elseif 드래그모드 == "크기" and not 허브.접힘 then
+        본체.Size = UDim2.fromOffset(
+            math.clamp(드래그시작위치.X + 이동량.X, 220, math.max(220, vp.X - 12)),
+            math.clamp(드래그시작위치.Y + 이동량.Y, 160, math.max(160, vp.Y - 12))
+        )
+        원래크기 = 본체.Size
     end
 end))
 
@@ -1483,26 +1523,19 @@ end))
     end
 end))
 
-연결객체(렌더.RenderStepped:Connect(function()
-    if not 허브.끄는중 then return end
-    local 현재 = 입력:GetMouseLocation()
-    local 이동량 = 현재 - 드래그시작마우스
-    if 드래그모드 == "이동" then
-        본체.Position = UDim2.new(
-            드래그시작위치.X.Scale, 드래그시작위치.X.Offset + 이동량.X,
-            드래그시작위치.Y.Scale, 드래그시작위치.Y.Offset + 이동량.Y
+if 카메라 then
+    연결객체(카메라:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+        local vp = 화면()
+        local pos = 본체.AbsolutePosition
+        본체.Position = UDim2.fromOffset(
+            math.clamp(pos.X, 0, math.max(0, vp.X - 본체.AbsoluteSize.X)),
+            math.clamp(pos.Y, 0, math.max(0, vp.Y - 본체.AbsoluteSize.Y))
         )
-    elseif 드래그모드 == "크기" and not 허브.접힘 then
-        본체.Size = UDim2.fromOffset(
-            math.max(220, 드래그시작위치.X.Offset + 이동량.X),
-            math.max(160, 드래그시작위치.Y.Offset + 이동량.Y)
-        )
-        원래크기 = 본체.Size
-    end
-end))
+    end))
+end
 
 ---------------------------------------------------------------------------
--- [신규] 터치 순간이동
+-- 터치 순간이동
 ---------------------------------------------------------------------------
 연결객체(입력.TouchTap:Connect(function(위치들, 처리됨)
     if not 허브.설정.터치텔포 or 처리됨 then return end
@@ -1513,13 +1546,13 @@ end))
     if not p then return end
 
     local params = RaycastParams.new()
-    local ok = pcall(function()
-        params.FilterType = Enum.RaycastFilterType.Exclude
-    end)
-    if not ok then pcall(function() params.FilterType = Enum.RaycastFilterType.Blacklist end) end
+    params.FilterType = Enum.RaycastFilterType.Exclude
     params.FilterDescendantsInstances = { 나.Character }
 
-    local ray = cam:ViewportPointToRay(p.X, p.Y)
+    local 인셋Y = 0
+    pcall(function() 인셋Y = GUI서비스:GetGuiInset().Y end)
+
+    local ray = cam:ViewportPointToRay(p.X, p.Y - 인셋Y)
     local 거리 = 허브.설정.텔포거리 * 6
     local 결과 = 월드:Raycast(ray.Origin, ray.Direction * 거리, params)
 
@@ -1535,7 +1568,7 @@ end))
 ---------------------------------------------------------------------------
 local 플라이속도, 플라이자세
 local 카메라위치, 카메라회전
-local fps계산, fps값 = 0, 0
+local fps프레임, fps시간, fps값 = 0, 0, 0
 
 연결객체(렌더.RenderStepped:Connect(function(dt)
     local cam = 월드.CurrentCamera
@@ -1643,15 +1676,16 @@ local fps계산, fps값 = 0, 0
         end
     end
 
-    fps계산 += dt
-    if fps계산 >= 1 then
-        fps값 = math.floor(1 / dt)
-        fps계산 = 0
+    fps프레임 += 1
+    fps시간 += dt
+    if fps시간 >= 1 then
+        fps값 = math.floor(fps프레임 / fps시간)
+        fps프레임, fps시간 = 0, 0
     end
 end))
 
 ---------------------------------------------------------------------------
--- 하트비트 루프 (신모드 / 자동회복 / 본인 보호)
+-- 하트비트 (경량 항목만)
 ---------------------------------------------------------------------------
 local 이전체력, 스턴타이머 = 0, 0
 
@@ -1659,13 +1693,11 @@ local 이전체력, 스턴타이머 = 0, 0
     local h = 휴먼()
     if not h then return end
 
-    -- 신모드: 체력 고정
     if 허브.설정.신모드 then
         if h.MaxHealth < 999 then pcall(function() h.MaxHealth = 1000 end) end
         if h.Health < h.MaxHealth then pcall(function() h.Health = h.MaxHealth end) end
     end
 
-    -- 자동 회복: 현재 최대치까지
     if 허브.설정.자동회복 and h.Health < h.MaxHealth then
         pcall(function() h.Health = h.MaxHealth end)
     end
@@ -1691,39 +1723,9 @@ local 이전체력, 스턴타이머 = 0, 0
         end
     end
 
-    if 허브.설정.스태미나 then
-        for _, c in ipairs({ 나.Character, 나, 복제저장소 }) do
-            if c then
-                for _, v in ipairs(c:GetDescendants()) do
-                    if v:IsA("NumberValue") and v.Name:lower():find("stam") and v.Value < 100 then
-                        v.Value = 100
-                    end
-                end
-            end
-        end
-    end
-
     if 허브.설정.준무적 then
         if h.Health < 이전체력 - 1 and h.Health > 0 then h.Health = 이전체력
         else 이전체력 = h.Health end
-    end
-
-    if 허브.설정.히트박스 then
-        for _, p in ipairs(플레이어:GetPlayers()) do
-            if p ~= 나 and p.Character then
-                for _, d in ipairs(p.Character:GetDescendants()) do
-                    if d:IsA("BasePart") and d.Name ~= "HumanoidRootPart" then
-                        d.Size = Vector3.new(허브.설정.히트박스크기, 허브.설정.히트박스크기, 허브.설정.히트박스크기)
-                    end
-                end
-            end
-        end
-    end
-
-    if 허브.설정.통화동결 then
-        for _, v in ipairs(허브.재화) do
-            pcall(function() if v.Value ~= 허브.설정.동결값 then v.Value = 허브.설정.동결값 end end)
-        end
     end
 end))
 
@@ -1734,8 +1736,6 @@ end))
     end
 end))
 
-플레이어.PlayerAdded:Connect(function(p) if 허브.설정.esp then esp추가(p) end end)
-
 ---------------------------------------------------------------------------
 -- 풀브라이트 / 엑스레이 / FPS 부스트
 ---------------------------------------------------------------------------
@@ -1744,7 +1744,7 @@ local 밝기저장, 엑스레이저장, fps저장 = {}, {}, {}
 local function 풀브라이트켜기()
     밝기저장 = {
         밝기 = 조명.Brightness, 주변 = 조명.Ambient, 실외 = 조명.OutdoorAmbient,
-        안개 = 조명.FogEnd, 시각 = 조명.ClockTime, 그림자 = 조명.GlobalShadows,
+        안개 = 조명.FogEnd, 시각 = 조명.ClockTime, 그림자 = 조명.GlobalShadows, 효과 = {},
     }
     조명.Brightness = 3
     조명.Ambient = Color3.fromRGB(180, 180, 180)
@@ -1754,6 +1754,7 @@ local function 풀브라이트켜기()
     조명.GlobalShadows = false
     for _, e in ipairs(조명:GetChildren()) do
         if e:IsA("Atmosphere") or e:IsA("BlurEffect") or e:IsA("ColorCorrectionEffect") then
+            밝기저장.효과[e] = e.Enabled
             e.Enabled = false
         end
     end
@@ -1766,10 +1767,8 @@ local function 풀브라이트끄기()
     if 밝기저장.안개 then 조명.FogEnd = 밝기저장.안개 end
     if 밝기저장.시각 then 조명.ClockTime = 밝기저장.시각 end
     if 밝기저장.그림자 ~= nil then 조명.GlobalShadows = 밝기저장.그림자 end
-    for _, e in ipairs(조명:GetChildren()) do
-        if e:IsA("Atmosphere") or e:IsA("BlurEffect") or e:IsA("ColorCorrectionEffect") then
-            e.Enabled = true
-        end
+    for e, v in pairs(밝기저장.효과 or {}) do
+        pcall(function() e.Enabled = v end)
     end
 end
 
@@ -1821,7 +1820,7 @@ for _, 항목 in ipairs(기능) do
 end
 
 ---------------------------------------------------------------------------
--- 보조 루프들
+-- 보조 루프
 ---------------------------------------------------------------------------
 local function 반복(간격, 조건, 동작)
     task.spawn(function()
@@ -1831,7 +1830,6 @@ local function 반복(간격, 조건, 동작)
     end)
 end
 
--- 소리 ESP
 반복(0.25, function() return 허브.설정.소리esp end, function()
     for _, s in ipairs(월드:GetDescendants()) do
         if s:IsA("Sound") and s.IsPlaying and s.Parent and s.Parent:IsA("BasePart") and not 허브.소리esp[s] then
@@ -1849,12 +1847,13 @@ end
             t.Text = "♪ " .. s.Name
             t.Parent = bb
             허브.소리esp[s] = bb
-            task.delay(1.5, function() if bb then pcall(function() bb:Destroy() end) 허브.소리esp[s] = nil end end)
+            task.delay(1.5, function()
+                if bb then pcall(function() bb:Destroy() end) 허브.소리esp[s] = nil end
+            end)
         end
     end
 end)
 
--- 역할 뷰어
 반복(0.5, function() return 허브.설정.역할뷰어 end, function()
     local 줄들 = {}
     for _, p in ipairs(플레이어:GetPlayers()) do
@@ -1867,12 +1866,10 @@ end)
             end
         end
     end
-    if 허브.위젯.역할뷰어 then
-        허브.위젯.역할뷰어.Text = #줄들 > 0 and table.concat(줄들, "\n") or "데이터 없음"
-    end
+    local w = 허브.위젯.역할뷰어_패널
+    if w then w.Text = #줄들 > 0 and table.concat(줄들, "\n") or "데이터 없음" end
 end)
 
--- 발전기 진행도
 반복(0.7, function() return 허브.설정.발전기진행도 end, function()
     local 줄들 = {}
     for _, d in ipairs(월드:GetDescendants()) do
@@ -1886,12 +1883,10 @@ end)
             table.insert(줄들, ("%s : %s"):format(d.Name, 값 and (math.floor(값) .. "%") or "?"))
         end
     end
-    if 허브.위젯.발전기진행도 then
-        허브.위젯.발전기진행도.Text = #줄들 > 0 and table.concat(줄들, "\n") or "발전기 데이터 없음"
-    end
+    local w = 허브.위젯.발전기진행도_패널
+    if w then w.Text = #줄들 > 0 and table.concat(줄들, "\n") or "발전기 데이터 없음" end
 end)
 
--- 자동 수리
 반복(0.55, function() return 허브.설정.자동수리 end, function()
     local g = 근처탐색("generator") local r = 루트()
     if g and r then
@@ -1901,7 +1896,6 @@ end)
     end
 end)
 
--- 자동 탈출
 반복(0.6, function() return 허브.설정.자동탈출 end, function()
     local e = 근처탐색("exit") or 근처탐색("escape") local r = 루트()
     if e and r then
@@ -1911,7 +1905,6 @@ end)
     end
 end)
 
--- 자동 방어
 local 방어누름 = false
 반복(0.08, function() return true end, function()
     local 원함 = false
@@ -1930,7 +1923,6 @@ local 방어누름 = false
     end
 end)
 
--- 자동 상호작용
 반복(0.35, function() return 허브.설정.자동상호작용 end, function()
     local r = 루트() if not r then return end
     for _, d in ipairs(월드:GetDescendants()) do
@@ -1942,7 +1934,6 @@ end)
     end
 end)
 
--- 오토 닷지
 반복(0.4, function() return 허브.설정.오토닷지 end, function()
     local k = 킬러찾기()
     local kt = k and k.Character and k.Character:FindFirstChild("HumanoidRootPart")
@@ -1952,7 +1943,6 @@ end)
     end
 end)
 
--- 히트 오라 / 에임
 반복(0.1, function() return 허브.설정.히트오라 or 허브.설정.에임어시스트 end, function()
     local r = 루트() local ch = 나.Character
     if not r or not ch then return end
@@ -1975,7 +1965,6 @@ end)
     end
 end)
 
--- 올킬 자동 반복
 local 올킬타이머 = 0
 반복(0.05, function() return 허브.설정.올킬자동 end, function()
     올킬타이머 += 0.05
@@ -1984,7 +1973,6 @@ local 올킬타이머 = 0
     if #생존자목록() > 0 then 올킬실행() end
 end)
 
--- 전체 스킨 순차 장착
 local 스킨인덱스 = 0
 반복(0.5, function() return 허브.설정.스킨자동 end, function()
     local 목록 = 스킨목록수집()
@@ -1996,7 +1984,6 @@ local 스킨인덱스 = 0
     end
 end)
 
--- 스킬 연사
 반복(0.7, function() return 허브.설정.스킬연사 end, function()
     local bp = 나:FindFirstChildOfClass("Backpack") if not bp then return end
     local 장착 = 나.Character and 나.Character:FindFirstChildOfClass("Tool")
@@ -2005,7 +1992,6 @@ end)
     end
 end)
 
--- 리모트 연사
 반복(0.15, function() return 허브.설정.리모트연사 end, function()
     local r = 리모트찾기(허브.설정.리모트이름)
     if r then
@@ -2015,24 +2001,19 @@ end)
     end
 end)
 
--- 자동 구매
 반복(0.4, function() return 허브.설정.자동구매 end, function()
-    for _, d in ipairs(복제저장소:GetDescendants()) do
-        if d:IsA("RemoteEvent") then
-            local n = d.Name:lower()
-            if n:find("buy") or n:find("purchase") then d:FireServer() end
-        end
+    for _, d in ipairs(전체리모트()) do
+        local n = d.Name:lower()
+        if n:find("buy") or n:find("purchase") then d:FireServer() end
     end
 end)
 
--- AFK 방지
 반복(45, function() return 허브.설정.afk방지 end, function()
     가상유저:CaptureController()
     가상유저:ClickButton2(Vector2.new())
     키입력(Enum.KeyCode.W, 0.05)
 end)
 
--- 애니 캔슬
 반복(0.12, function() return 허브.설정.애니캔슬 end, function()
     local a = 나.Character and 나.Character:FindFirstChildOfClass("Animator")
     if a then
@@ -2042,17 +2023,16 @@ end)
     end
 end)
 
--- 리모트 스팸 / 크래셔
 반복(0.03, function() return 허브.설정.리모트스팸 or 허브.설정.크래셔 end, function()
     local 횟수 = 허브.설정.크래셔 and 12 or 3
+    local 목록 = 전체리모트()
     for _ = 1, 횟수 do
-        for _, d in ipairs(복제저장소:GetDescendants()) do
-            if d:IsA("RemoteEvent") then pcall(function() d:FireServer() end) end
+        for _, d in ipairs(목록) do
+            pcall(function() d:FireServer() end)
         end
     end
 end)
 
--- 트랩 무력화
 반복(1, function() return 허브.설정.트랩무력화 end, function()
     for _, d in ipairs(월드:GetDescendants()) do
         if d:IsA("BasePart") then
@@ -2064,7 +2044,37 @@ end)
     end
 end)
 
--- 채팅
+반복(0.1, function() return 허브.설정.히트박스 end, function()
+    local 크기 = 허브.설정.히트박스크기
+    for _, p in ipairs(플레이어:GetPlayers()) do
+        if p ~= 나 and p.Character then
+            for _, d in ipairs(p.Character:GetDescendants()) do
+                if d:IsA("BasePart") and d.Name ~= "HumanoidRootPart" then
+                    d.Size = Vector3.new(크기, 크기, 크기)
+                end
+            end
+        end
+    end
+end)
+
+반복(0.5, function() return 허브.설정.스태미나 end, function()
+    for _, c in ipairs({ 나.Character, 나, 복제저장소 }) do
+        if c then
+            for _, v in ipairs(c:GetDescendants()) do
+                if v:IsA("NumberValue") and v.Name:lower():find("stam") and v.Value < 100 then
+                    v.Value = 100
+                end
+            end
+        end
+    end
+end)
+
+반복(0.2, function() return 허브.설정.통화동결 end, function()
+    for _, v in ipairs(허브.재화) do
+        pcall(function() if v.Value ~= 허브.설정.동결값 then v.Value = 허브.설정.동결값 end end)
+    end
+end)
+
 task.spawn(function()
     while true do
         task.wait(허브.설정.채팅스팸 and 2 or 10)
@@ -2076,7 +2086,6 @@ task.spawn(function()
     end
 end)
 
--- 자동 재입장
 task.spawn(function()
     while task.wait(3) do
         if 허브.설정.자동재입장 then
@@ -2089,7 +2098,6 @@ task.spawn(function()
     end
 end)
 
--- 상태바 / 역할 표시
 task.spawn(function()
     while task.wait(1) do
         local 핑 = 0
@@ -2107,13 +2115,9 @@ task.spawn(function()
     end
 end)
 
--- GUI 표시 강제 재확인 (모바일)
-task.spawn(function()
-    while gui and gui.Parent do
-        task.wait(1)
-        if not gui.Enabled then gui.Enabled = true end
-        if not 소환버튼.Parent then break end
-    end
+플레이어.PlayerAdded:Connect(function(p) if 허브.설정.esp then esp추가(p) end end)
+플레이어.PlayerRemoving:Connect(function(p)
+    if 허브.esp[p] then esp정리(p) 허브.esp[p] = nil end
 end)
 
 ---------------------------------------------------------------------------
@@ -2138,12 +2142,13 @@ end)
 local function 언로드()
     for _, c in ipairs(허브.연결) do pcall(function() c:Disconnect() end) end
     for _, f in ipairs(허브.해제) do pcall(f) end
-    정리(허브.esp) 정리(허브.발전기esp) 정리(허브.탈출구esp) 정리(허브.아이템esp) 정리(허브.소리esp)
+    esp전체끄기()
+    정리(허브.발전기esp) 정리(허브.탈출구esp) 정리(허브.아이템esp) 정리(허브.소리esp)
     pcall(스니퍼끄기)
     pcall(신모드끄기)
-    pcall(function() 풀브라이트끄기() end)
-    pcall(function() 엑스레이끄기() end)
-    pcall(function() fps끄기() end)
+    pcall(풀브라이트끄기)
+    pcall(엑스레이끄기)
+    pcall(fps끄기)
     if 플라이속도 then pcall(function() 플라이속도:Destroy() end) end
     if 플라이자세 then pcall(function() 플라이자세:Destroy() end) end
     경보gui:Destroy()
@@ -2152,4 +2157,4 @@ local function 언로드()
 end
 허브.언로드 = 언로드
 
-print("[베니스] 메가 허브 v5.3 로드 완료 — 화면 왼쪽 ≡ 버튼으로 창을 열고 닫으세요")
+print("[베니스] 메가 허브 v5.4 로드 완료 — 좌상단 ≡ 로 창을 열고 닫으세요")
